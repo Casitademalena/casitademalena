@@ -55,5 +55,5 @@ def avisar(correos, asunto):
     EmailMessage(
         f"Nuevo mensaje en la plataforma · {colegio}",
         f"Hola.\n\nTienes un nuevo mensaje: «{asunto}».\nEntra a la plataforma del colegio para leerlo y responder.\n\n{colegio}",
-        settings.DEFAULT_FROM_EMAIL, [], bcc=correos,
+        settings.DEFAULT_FROM_EMAIL, [settings.DEFAULT_FROM_EMAIL], bcc=correos,  # «Para» = el colegio; familias en copia oculta
     ).send(fail_silently=True)

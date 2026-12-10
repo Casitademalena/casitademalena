@@ -6,3 +6,4 @@ gunicorn>=23.0
 whitenoise>=6.7
 psycopg[binary]>=3.1
 dj-database-url>=2.2
+django-anymail[resend]>=13.0

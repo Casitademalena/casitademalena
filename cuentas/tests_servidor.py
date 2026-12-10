@@ -29,3 +29,22 @@ class PrepararServidorTests(TestCase):
                 __import__("os").environ.pop(k, None)
             call_command("preparar_servidor", stdout=mock.MagicMock())
         self.assertEqual(get_user_model().objects.count(), 0)
+
+
+class CorreoResendTests(TestCase):
+    """El envío por la API de Resend (HTTPS) arma bien el correo: Railway bloquea SMTP en Trial/Hobby."""
+
+    def test_recuperar_clave_por_resend(self):
+        from django.core import mail as dj_mail
+        from django.test import override_settings
+
+        respuesta = mock.MagicMock(status_code=200)
+        respuesta.json.return_value = {"id": "abc"}
+        with override_settings(EMAIL_BACKEND="anymail.backends.resend.EmailBackend",
+                               ANYMAIL={"RESEND_API_KEY": "re_prueba"}, DEFAULT_FROM_EMAIL="avisos@colegio.co"), \
+                mock.patch("requests.Session.request", return_value=respuesta) as peticion:
+            enviados = dj_mail.EmailMessage("Asunto", "Cuerpo", None, ["avisos@colegio.co"], bcc=["papa@x.co"]).send()
+        self.assertEqual(enviados, 1)
+        llamada = str(peticion.call_args)
+        self.assertIn("api.resend.com", llamada)
+        self.assertIn("papa@x.co", llamada)

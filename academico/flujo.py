@@ -82,5 +82,5 @@ def _avisar_familia(informe):
     EmailMessage(
         f"Boletín disponible · {colegio}",
         f"Hola.\n\nYa puedes consultar el boletín de {est.nombres} del {informe.periodo.nombre.lower()} en la plataforma del colegio.\n\n{colegio}",
-        settings.DEFAULT_FROM_EMAIL, [], bcc=correos,
+        settings.DEFAULT_FROM_EMAIL, [settings.DEFAULT_FROM_EMAIL], bcc=correos,  # «Para» = el colegio; familias en copia oculta
     ).send(fail_silently=True)

@@ -136,10 +136,16 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
 
 # --- Correo ----------------------------------------------------------------
 # Local: los correos (p. ej. recuperar contraseña) se imprimen en la consola.
-# Producción: EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend y los datos EMAIL_HOST, EMAIL_PORT,
-# EMAIL_HOST_USER y EMAIL_HOST_PASSWORD del proveedor de correo.
-EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
+# Producción en Railway: Railway bloquea el correo SMTP en los planes Trial y Hobby, así que se envía por la
+# API de Resend (HTTPS). Basta con definir RESEND_API_KEY y DEFAULT_FROM_EMAIL (una dirección del dominio verificado).
+# Otro servidor con SMTP: EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend y EMAIL_HOST, EMAIL_PORT, etc.
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-responder@colegio.local")
+if os.environ.get("RESEND_API_KEY") and _ORDEN != "test":
+    INSTALLED_APPS.append("anymail")
+    EMAIL_BACKEND = "anymail.backends.resend.EmailBackend"
+    ANYMAIL = {"RESEND_API_KEY": os.environ["RESEND_API_KEY"]}
+else:
+    EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")

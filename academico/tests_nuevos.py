@@ -258,6 +258,7 @@ class MensajesTest(Base):
         self.assertEqual(Hilo.objects.count(), 2)
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(sorted(mail.outbox[0].bcc), ["mama@x.co", "papa@x.co"])  # copia oculta
+        self.assertEqual(mail.outbox[0].to, [settings.DEFAULT_FROM_EMAIL])  # «Para» el colegio (Resend exige destinatario)
         self.assertNotIn("Hola familias", mail.outbox[0].body)  # el correo no lleva el contenido
         h_ana = Hilo.objects.get(estudiante=self.ana)
         # El papá responde: solo él y la docente lo ven
