@@ -1,0 +1,53 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Logros · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}?anio={{ curso.anio_id }}">Boletines {{ curso.anio }}</a><span>›</span><a href="{% url 'g_boletines_curso' curso.pk %}{% if periodo_q %}?periodo={{ periodo_q }}{% endif %}">{{ curso.nombre }}</a><span>›</span><span>Logros</span></nav>
+<header class="cab-modulo mod-boletines">
+  <span class="cab-icono">{% icono "layers" %}</span>
+  <div class="cab-texto"><h1>Logros de {{ curso.nombre }} · {{ curso.anio }}</h1><p>Son los mismos en los 4 periodos del año. Se copian a otros cursos o al año siguiente.</p></div>
+</header>
+<form method="get" class="filtros">
+  <div class="campo"><label for="materia">Dimensión</label><select name="materia" id="materia">{% for m in materias %}<option value="{{ m.pk }}" {% if m == materia %}selected{% endif %}>{{ m }}</option>{% endfor %}</select></div>
+  <button class="boton sec" type="submit">Ver logros</button>
+</form>
+{% if not materia %}
+<div class="vacio"><strong>No tienes dimensiones asignadas en este curso.</strong></div>
+{% elif formset %}
+  {% if not hay and origenes and puede_editar %}
+  <form method="post" class="aviso">{% csrf_token %}<input type="hidden" name="accion" value="copiar"><input type="hidden" name="materia" value="{{ materia.pk }}">
+    <strong>¿Copiar los logros de {{ materia }} de otro curso?</strong>
+    <select name="origen" style="width:auto;display:inline-block">{% for c in origenes %}<option value="{{ c.pk }}">{{ c.nombre }} · {{ c.anio }}</option>{% endfor %}</select>
+    <button class="boton sec" type="submit">Copiar logros</button>
+  </form>
+  {% endif %}
+  <p class="ayuda">Cada logro tiene un porcentaje (normalmente suman 100%) y una descripción por nivel. Al calificar, la plataforma propone la descripción según la valoración del niño.</p>
+  <form method="post">{% csrf_token %}
+    <input type="hidden" name="materia" value="{{ materia.pk }}">
+    {{ formset.management_form }}
+    {% if formset.non_form_errors %}<div class="mensaje error">{{ formset.non_form_errors }}</div>{% endif %}
+    {% for f in formset %}
+    <section class="bloque">
+      <div class="bloque-cab"><h3>{% if f.instance.pk %}Logro {{ forloop.counter }}{% else %}Nuevo logro{% endif %}</h3>
+        {% if f.instance.pk %}<label class="mini">{{ f.DELETE }} Eliminar</label>{% endif %}</div>
+      <div class="bloque-cuerpo">
+        {{ f.id }}
+        {% if f.errors %}<div class="errores">{{ f.errors }}</div>{% endif %}
+        <div class="filtros logro-campos">
+          <div class="campo"><label for="{{ f.orden.id_for_label }}">Orden</label>{{ f.orden }}</div>
+          <div class="campo"><label for="{{ f.texto.id_for_label }}">Logro</label>{{ f.texto }}</div>
+          <div class="campo"><label for="{{ f.porcentaje.id_for_label }}">Porcentaje</label>{{ f.porcentaje }}</div>
+        </div>
+        <details {% if not f.instance.pk %}open{% endif %}><summary class="mini" style="cursor:pointer;margin:.5rem 0">Descripciones por nivel</summary>
+          <div class="campo"><label for="{{ f.desc_excelente.id_for_label }}">Excelente (97–100)</label>{{ f.desc_excelente }}</div>
+          <div class="campo"><label for="{{ f.desc_sobresaliente.id_for_label }}">Sobresaliente (90–96.99)</label>{{ f.desc_sobresaliente }}</div>
+          <div class="campo"><label for="{{ f.desc_bueno.id_for_label }}">Bueno (80–89.99)</label>{{ f.desc_bueno }}</div>
+          <div class="campo"><label for="{{ f.desc_aceptable.id_for_label }}">Aceptable (65–79.99)</label>{{ f.desc_aceptable }}</div>
+          <div class="campo"><label for="{{ f.desc_deficiente.id_for_label }}">Deficiente (0–64.99)</label>{{ f.desc_deficiente }}</div>
+        </details>
+      </div>
+    </section>
+    {% endfor %}
+    {% if puede_editar %}<div class="barra-fija"><button class="boton rojo" type="submit">Guardar logros</button><span class="ayuda">{{ materia }} · {{ curso.nombre }} · todo el año. Para agregar más, guarda y aparecerá otro espacio.</span></div>{% endif %}
+  </form>
+{% endif %}
+{% endblock %}

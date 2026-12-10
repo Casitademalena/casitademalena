@@ -1,0 +1,23 @@
+{% extends "academico/modulo_base.html" %}{% load portal %}
+{% block modulo %}
+{% if por_revisar %}<div class="aviso"><strong>Tienes {{ por_revisar }} {% if por_revisar == 1 %}anotación nueva{% else %}anotaciones nuevas{% endif %}.</strong> Léelas y pulsa «Estoy enterado» para que el colegio sepa que las viste.</div>{% endif %}
+{% for o in observaciones %}
+<article class="obs-card t-{{ o.tipo }}">
+  <div class="obs-cab">
+    <span class="obs-tipo">{{ o.get_tipo_display }}</span>
+    <span>{{ o.fecha|date:"j \d\e F \d\e Y"|lower }}{% if o.registrada_por %} · {{ o.registrada_por.get_full_name|default:o.registrada_por.username }}{% endif %}</span>
+  </div>
+  <p>{{ o.descripcion }}</p>
+  {% if o.compromisos %}<div class="compromiso"><strong>Compromisos:</strong> {{ o.compromisos }}</div>{% endif %}
+  {% if o.enterado_en %}
+    <div class="enterado">{% icono "check" %} Enterado el {{ o.enterado_en|date:"j/m/Y" }}</div>
+  {% else %}
+    <form method="post" action="{% url 'observacion_enterado' estudiante.pk o.pk %}" style="margin-top:.7rem">{% csrf_token %}
+      <button class="boton sec" type="submit">Estoy enterado</button>
+    </form>
+  {% endif %}
+</article>
+{% empty %}
+<div class="vacio"><strong>Sin anotaciones.</strong><br>Aquí verás los reconocimientos y observaciones que registren los docentes.</div>
+{% endfor %}
+{% endblock %}

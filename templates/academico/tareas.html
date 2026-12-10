@@ -1,0 +1,47 @@
+{% extends "academico/modulo_base.html" %}{% load portal %}
+{% block modulo %}
+{% if matricula %}
+<div class="mes-nav">
+  <a class="boton sec" href="?mes={{ anterior }}">‹ Anterior</a>
+  <h2>{{ mes|date:"F Y"|lower }}</h2>
+  <span class="acciones">
+    {% if not es_mes_actual %}<a class="boton sec" href="{% url 'tareas' estudiante.pk %}">Hoy</a>{% endif %}
+    <a class="boton sec" href="?mes={{ siguiente }}">Siguiente ›</a>
+  </span>
+</div>
+
+<div class="calendario" role="grid" aria-label="Calendario de tareas">
+  <div class="cal-cab">Lun</div><div class="cal-cab">Mar</div><div class="cal-cab">Mié</div><div class="cal-cab">Jue</div><div class="cal-cab">Vie</div><div class="cal-cab">Sáb</div><div class="cal-cab">Dom</div>
+  {% for semana in semanas %}{% for d in semana %}
+  <div class="dia{% if not d.en_mes %} fuera{% endif %}{% if d.hoy %} hoy{% endif %}">
+    <span class="num">{{ d.fecha.day }}</span>
+    <div class="dia-chips">
+    {% for t in d.tareas %}<a class="chip" href="#d-{{ d.fecha|date:'Y-m-d' }}" style="--c:{{ t.materia_id|color_materia }}" title="{{ t.materia }}: {{ t.titulo }}">{{ t.materia }}</a>{% endfor %}
+    </div>
+  </div>
+  {% endfor %}{% endfor %}
+</div>
+
+{% if leyenda %}
+<div class="leyenda">{% for m in leyenda %}<span style="--c:{{ m.pk|color_materia }}">{{ m }}</span>{% endfor %}</div>
+{% endif %}
+
+<h2>Tareas de {{ mes|date:"F"|lower }}</h2>
+{% for fecha, lista in agenda %}
+<section class="agenda-dia{% if fecha < hoy %} pasada{% endif %}" id="d-{{ fecha|date:'Y-m-d' }}">
+  <h3>{{ fecha|date:"l j \d\e F"|lower }}{% if fecha == hoy %} · hoy{% endif %}</h3>
+  {% for t in lista %}
+  <div class="tarea" style="--c:{{ t.materia_id|color_materia }}">
+    <span class="materia">{{ t.materia }}</span>
+    <strong>{{ t.titulo }}</strong>
+    {% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
+  </div>
+  {% endfor %}
+</section>
+{% empty %}
+<div class="vacio"><strong>No hay tareas programadas este mes.</strong><br>Cuando los docentes programen actividades aparecerán en el calendario.</div>
+{% endfor %}
+{% else %}
+<div class="vacio">Este estudiante no tiene matrícula activa este año, por eso no hay calendario.</div>
+{% endif %}
+{% endblock %}

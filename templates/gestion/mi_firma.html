@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Mi firma{% endblock %}
+{% block contenido %}
+{% include "partials/cab_staff.html" %}
+<div class="bloque"><div class="bloque-cab"><h3>Firma actual</h3></div>
+  <div class="bloque-cuerpo" style="text-align:center">
+    {% if user.tiene_firma %}<img src="{% firma_src user %}" alt="Tu firma" style="max-height:120px;max-width:100%"><br>
+    <span class="linea-firma"></span>{{ user.get_full_name|default:user.username }}{% if user.cargo %}<br><span class="mini">{{ user.cargo }}</span>{% endif %}
+    {% else %}<p class="ayuda">Todavía no has subido tu firma. Mientras tanto, los documentos salen con la línea de firma vacía.</p>{% endif %}
+  </div></div>
+<form method="post" enctype="multipart/form-data" class="bloque" style="padding:1.1rem">{% csrf_token %}
+  <div class="campo">{{ form.cargo.label_tag }}{{ form.cargo }}<div class="ayuda">{{ form.cargo.help_text }}</div></div>
+  <div class="campo">{{ form.imagen.label_tag }}{{ form.imagen }}<div class="ayuda">{{ form.imagen.help_text }}</div>{{ form.imagen.errors }}</div>
+  {% if user.tiene_firma %}<div class="campo"><label>{{ form.quitar }} Quitar mi firma</label></div>{% endif %}
+  <p class="ayuda">Tu firma se pone sola cuando firmas un boletín (docente/director de grupo), cuando lo apruebas (rectoría/administración) y en los certificados que generes. Solo la ven quienes pueden ver ese documento.</p>
+  <button class="boton" type="submit">Guardar</button>
+</form>
+{% endblock %}

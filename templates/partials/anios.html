@@ -1,0 +1,1 @@
+{% if anios|length > 1 %}<nav class="pestanas" aria-label="Año lectivo">{% for a in anios %}<a href="?anio={{ a.pk }}" {% if a == anio %}aria-current="page"{% endif %}>{{ a.nombre }}{% if a.activo %} (vigente){% endif %}</a>{% endfor %}</nav>{% endif %}

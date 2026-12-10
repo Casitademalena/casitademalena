@@ -1,0 +1,10 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+{% if not estado %}<div class="vacio">Sin matrícula activa este año.</div>
+{% else %}
+  {% if estado.exento %}<div class="estado-caja APROBADA"><h2>Exento de pensión</h2>Este año no tiene cobros de pensión.</div>
+  {% elif estado.debe %}<div class="aviso"><strong>Recordatorio de pago de pensión.</strong> Está pendiente: {{ estado.debe|join:", " }}. Si ya pagaste, envía el soporte a la secretaría para registrarlo.</div>
+  {% else %}<div class="estado-caja APROBADA"><h2>¡Al día!</h2>No hay meses pendientes.</div>{% endif %}
+  <div class="meses">{% for m in estado.meses %}<div class="mes {{ m.estado }}">{{ m.nombre }}<small>{% if m.estado == "pagado" %}Pagado{% elif m.estado == "debe" %}Pendiente{% elif m.estado == "exento" %}Exento{% else %}Por llegar{% endif %}</small></div>{% endfor %}</div>
+{% endif %}
+{% endblock %}

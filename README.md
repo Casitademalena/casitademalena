@@ -1,0 +1,197 @@
+# Plataforma COLEGIO LA CASITA DE MALENA
+
+Django + SQLite en local (PostgreSQL en producción).
+
+## Puesta en marcha local
+
+```bash
+python -m venv venv
+venv\Scripts\activate             # Mac/Linux: source venv/bin/activate
+pip install -r requirements.txt
+python manage.py migrate
+python manage.py runserver
+```
+
+- Ingreso (todos los roles): http://127.0.0.1:8000/
+- Padres → ven sus estudiantes. Docentes y administrativos → llegan a su **panel**.
+- Administración avanzada: http://127.0.0.1:8000/admin/
+
+### Probar la demo SIN mezclarla con tus datos (recomendado)
+
+La demo trae 4 años lectivos completos. Para que no se mezcle con tu `db.sqlite3`, úsala en una base aparte (`demo.sqlite3`):
+
+```bash
+# Windows (CMD):         set DB_SQLITE=demo.sqlite3
+# Windows (PowerShell):  $env:DB_SQLITE="demo.sqlite3"
+# Mac/Linux:             export DB_SQLITE=demo.sqlite3
+python manage.py migrate
+python manage.py cargar_demo
+python manage.py runserver
+```
+
+Mientras esa variable esté puesta (en esa ventana), todo trabaja sobre `demo.sqlite3`. Cierra la ventana o quita la
+variable para volver a tu base real. `python manage.py cargar_demo --por-curso 25` crea cursos de 25 niños (para pruebas de carga).
+
+## Actualizar a la versión 7 (desde la v4, v3, v2 o v1)
+
+Reemplaza la carpeta del proyecto **conservando tu archivo `db.sqlite3`** y ejecuta:
+
+```bash
+pip install -r requirements.txt          # ahora pide Django 5.1 o superior
+python manage.py migrate                 # no borra nada (ver abajo)
+python manage.py crear_grupos            # deja los permisos de Secretaría y Docentes como en la v4
+```
+
+Qué cambia al migrar a la v5:
+- Las cédulas ya guardadas quedan sin puntos ni espacios (para poder ingresar con ellas). No se borra nada.
+
+Qué cambia al migrar a la v4:
+- Se crea la tabla de intentos fallidos de ingreso (para el bloqueo por fuerza bruta) y un índice para que las listas de cursos carguen más rápido.
+- Al grupo «Docentes» se le quitan los permisos de editar logros, calificaciones de logros y notas **desde el admin de Django**.
+  Los docentes siguen calificando exactamente igual desde el panel (Panel → Boletines → curso → niño). Ningún dato se borra.
+- Si vienes de la v1 o v2, también corren las conversiones de la v3 (descritas abajo).
+
+## Actualizar a la versión 3 (historial)
+
+Reemplaza la carpeta del proyecto **conservando tu archivo `db.sqlite3`** y ejecuta:
+
+```bash
+pip install -r requirements.txt
+python manage.py migrate                 # convierte los datos; no borra nada
+python manage.py crear_grupos            # permisos de los módulos nuevos
+python manage.py limpiar_demo_anterior   # opcional: muestra qué quitaría de la demo vieja de primaria
+python manage.py limpiar_demo_anterior --confirmar   # solo si el resumen está bien
+python manage.py cargar_demo             # opcional: datos de ejemplo de preescolar
+```
+
+Qué hace `migrate` con lo que ya tenías:
+- Los logros que estaban por grado y periodo pasan a cada curso de ese grado (un logro con el mismo texto en varios
+  periodos queda una sola vez, porque ahora los logros valen para todo el año). Las calificaciones se conservan con su periodo.
+- Los boletines de periodos que ya estaban «publicados» quedan **aprobados**, para que las familias los sigan viendo.
+- Las notas en escala 1.0–5.0 (versión 1) pasan a 0–100.
+
+`limpiar_demo_anterior` solo toca los cursos Quinto A, Sexto A y Sexto B, las materias Matemáticas, Lengua Castellana,
+Ciencias Naturales, Inglés y Sociales y los grados Cuarto a Séptimo (lo que creaba la demo de la versión 1).
+Para empezar de cero con la demo, también puedes borrar `db.sqlite3` y correr `migrate` y `cargar_demo`.
+Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Dimensiones y áreas.
+
+## Años anteriores (versión 7)
+
+En Boletines, la familia ve una fila «Años en el colegio» con cada año que el niño estuvo (p. ej. 2026 · Transición,
+2025 · Jardín…). Al elegir un año se ven e imprimen sus boletines aprobados (cada uno trae su asistencia del periodo).
+Solo aparecen años con boletines aprobados y solo de los niños vinculados a esa familia.
+También se corrigió que los mensajes abiertos siguieran contando como «sin leer».
+
+## Celular (versión 6)
+
+Se revisaron en tamaño celular las pantallas de familias, docentes y administración. En pantallas pequeñas el boletín
+se muestra como tarjetas (un logro debajo del otro), los formularios de logros se apilan, la tabla de pagos deja fija la
+columna de nombres al deslizar los meses, y botones, casillas y campos tienen tamaño cómodo para el dedo (los campos
+usan letra de 16 px para que el iPhone no haga zoom al escribir). El boletín impreso no cambia.
+
+## Ingreso con cédula (versión 5)
+
+- Todos ingresan con su **número de cédula** (sin puntos; si la escriben con puntos o espacios también funciona) y su contraseña.
+- El **nombre de usuario sigue funcionando** como respaldo: sirve para el superusuario y para quien aún no tenga cédula registrada.
+  Para que alguien entre con cédula, escríbela en Admin → Usuarios → campo «Documento».
+- **Olvidé mi contraseña**: se pide el correo; llega un enlace para crear una nueva (y el correo le recuerda su cédula).
+  Por eso cada acudiente necesita un correo registrado.
+- El bloqueo por intentos fallidos cuenta la cuenta, no lo que se escribe: alternar cédula y usuario no da más intentos.
+
+## Usuarios de demo (clave de todos: `Demo-12345-xyz`)
+
+La demo tiene 4 años lectivos (3 terminados y el actual), cada uno con 4 periodos, los 4 niveles (Párvulos, Prejardín,
+Jardín y Transición), 9 dimensiones, 56 niños y 6 docentes. Los logros se crearon el primer año y se copiaron a los siguientes.
+
+| Cédula     | Usuario      | Rol            | Qué probar |
+|------------|--------------|----------------|------------|
+| `91000001` | `padre1`     | Acudiente      | Sofía: estuvo los **4 años** (Párvulos → Prejardín → Jardín → Transición). Mateo: 3 años, hoy en Jardín |
+| `91000002` | `madre2`     | Acudiente      | Valentina (llegó en Jardín), con 2 meses de pensión pendientes |
+| `91000004` | `madre4`     | Acudiente      | Tomás (Párvulos) |
+| `91000005` | `padre5`     | Acudiente      | Isabella (Prejardín) |
+| `91000003` | `padre3`     | Acudiente      | Cuenta sin vincular: mensaje de espera |
+| `63000011` | `docente`    | Docente        | Directora de Transición: califica, edita logros, firma y envía (hay un boletín devuelto) |
+| `63000012` | `docente2`   | Docente        | Directora de Jardín |
+| `63000013` | `docente3`   | Docente        | Directora de Prejardín (periodo 3 a medio calificar) |
+| `63000014` | `docente4`   | Docente        | Directora de Párvulos |
+| `63000015` | `docente5`   | Docente        | Inglés en los 4 cursos |
+| `63000016` | `docente6`   | Docente        | Educación física (Dimensión Corporal) en los 4 cursos |
+| `63000002` | `rectora`    | Administrativo | Aprueba y firma boletines (Transición y Párvulos tienen el periodo 3 esperando), certificados |
+| `63000001` | `secretaria` | Administrativo | Docentes, pagos, certificados, documentos, familias, exportar |
+| —          | `admin`      | Superusuario   | Todo (entra con su usuario) |
+
+## Módulos
+
+Todo se navega igual: **año → curso → niño**. Cada niño aparece una sola vez y, dentro de él,
+todas sus dimensiones con el docente que las dicta.
+
+| Módulo | Acudiente | Docente | Administrativo |
+|---|---|---|---|
+| Boletín descriptivo (dimensiones → logros con %, valoración 0–100, descripción por nivel, escala A+/A/B/C/D, asistencia, observaciones, firmas, código de verificación) | ve los periodos publicados e imprime/guarda PDF | califica a cada niño en todas sus dimensiones; edita logros | todo; imprime los boletines del curso |
+| Docentes | — | — | lista de docentes → marca sus dimensiones por curso y la dirección de grupo |
+| Estudiantes (ficha) | — | ficha de los niños de sus cursos | ficha completa con acudientes y pensiones |
+| Mensajería | lee y responde **solo a quien le escribió** | escribe a todo el curso o a familias escogidas | igual, y a todos los cursos |
+| Pagos de pensión | ve meses pagados/pendientes y recibe el aviso | — | tabla por curso: un clic marca/desmarca; recordatorio por correo |
+| Certificados de estudio | ve e imprime los emitidos | — | «estudia actualmente» o «estudió» (años, grados y periodos); número y código de verificación |
+| Documentos del colegio | ve/descarga | ve/descarga | sube PDF/Word/Excel/imagen, elige quién lo ve y si es de un curso |
+| Notas parciales, tareas, observador, asistencia, prematrícula | consulta | registra por curso | todo |
+
+### Reglas importantes
+
+- **Flujo del boletín** (por niño y periodo): los docentes valoran sus dimensiones → el **director de grupo** firma y
+  envía (solo si todas las dimensiones están valoradas) → la **rectoría/administración** aprueba y firma → la familia lo ve
+  y recibe un correo. La administración también puede devolverlo con un motivo. Hay botones para enviar y aprobar
+  todo un curso de una vez. Una vez enviado, el docente ya no puede cambiarlo, salvo que se lo devuelvan.
+- **Firmas**: cada docente o administrativo sube su firma en *Panel → Mi firma* (foto en papel blanco; el fondo se quita solo).
+  Se pone sola en el boletín al firmar/aprobar y en los certificados que genere.
+- **4 periodos**: al crear un año lectivo se crean solos sus 4 periodos (ajusta fechas y días de clase en *Periodos*).
+- **Logros por curso y año**: son los mismos en los 4 periodos. Se copian de otro curso (Logros del año → «Copiar») o
+  todo el año a otro con *Boletines → Copiar cursos, dimensiones y logros a otro año* (no sobrescribe nada).
+
+- **Escala** (igual al boletín impreso): Excelente 97–100 (A+), Sobresaliente 90–96.99 (A), Bueno 80–89.99 (B),
+  Aceptable 65–79.99 (C), Deficiente 0–64.99 (D). Se cambia en `academico/models.py` (`ESCALA`).
+- **Valoración de una dimensión** = promedio ponderado de sus logros según su porcentaje. Si una dimensión no tiene
+  logros en un periodo, el docente escribe el valor directo.
+- **Pensiones**: solo generan aviso los meses ya iniciados (el actual y los anteriores) que no estén marcados.
+  Los meses futuros nunca generan aviso. Los meses que se cobran se configuran por año en *Configuración de pensiones*
+  (por defecto febrero a noviembre). Una matrícula puede marcarse «exenta de pensión».
+- Para enviar los recordatorios de pensión automáticamente cada mes: `python manage.py enviar_recordatorios_pago` (con cron o el programador de tareas).
+- **Mensajes**: un envío a un curso crea una conversación privada por niño; el aviso por correo no incluye el contenido.
+- **Datos del colegio** (NIT, DANE, resolución, rector(a), dirección): en Panel → Datos del colegio. Salen en boletines y certificados.
+
+## Notas de diseño
+
+- **Fotos de estudiantes**: se guardan dentro de la base de datos (no en carpetas) y NO tienen enlace público:
+  solo las ve el acudiente vinculado, el docente del curso y los administrativos. Entran en las copias de seguridad de la base de datos.
+- **Logo**: se guarda también en la base de datos; es público porque se necesita en la pantalla de ingreso.
+- **Prematrícula**: abre el año siguiente marcando «prematrícula abierta» en *Años lectivos*. Para sugerir el grado siguiente,
+  crea los *Grados* y asígnalos a los *Cursos*.
+
+## Seguridad (versión 4)
+
+- **Ingreso**: 5 claves erradas seguidas para un mismo usuario (o 30 desde una misma conexión) bloquean el ingreso 15 minutos.
+  Para desbloquear antes, borra sus intentos en Admin → Intentos fallidos de ingreso. El admin de Django usa el mismo ingreso.
+- **Docentes**: solo ven y califican sus cursos; ya no pueden entrar por dirección directa al admin de logros, calificaciones ni notas.
+- **Secretaría**: no puede darse permisos de superusuario, ni ver o cambiar la cuenta o contraseña del superusuario.
+- **Archivos**: los documentos se revisan por dentro (un archivo web disfrazado de «.pdf» se rechaza); las imágenes
+  (fotos, logo, firmas) se rechazan si tienen más de 60 megapíxeles o no son imágenes reales.
+- **Navegador**: el portal no se puede incrustar en otras páginas y solo carga recursos propios (cabeceras CSP y similares).
+- **Simultaneidad**: si dos personas aprueban o marcan lo mismo a la vez, solo cuenta una vez; si aprueban un boletín
+  mientras un docente lo edita, el docente recibe un aviso y no se pisa nada; los certificados nunca repiten número.
+- **Modo de depuración**: solo se enciende con `runserver`. En el servidor queda apagado, y si falta `DJANGO_SECRET_KEY`
+  el servidor no arranca (para que nadie pueda falsificar sesiones).
+
+## Pruebas automáticas
+
+```bash
+python manage.py test        # 119 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+```
+
+## Antes de producción (pendiente)
+
+- Reemplazar el texto de autorización (`templates/cuentas/consentimiento.html`) por la política oficial, revisada por un abogado.
+- Variables de entorno: `DJANGO_SECRET_KEY` (obligatoria), `DJANGO_ALLOWED_HOSTS`, `DB_*`, correo SMTP real (`EMAIL_BACKEND`),
+  y `DETRAS_DE_PROXY=1` si el servidor está detrás de Nginx o Cloudflare. **No** definas `DJANGO_DEBUG`.
+- PostgreSQL, gunicorn + Nginx con HTTPS, copias de seguridad diarias.
+- Recomendado: verificación en dos pasos para administrativos.
+- No cargar la demo en producción y borrar las cuentas de demo.

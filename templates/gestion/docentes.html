@@ -1,0 +1,17 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Docentes{% endblock %}
+{% block contenido %}
+{% include "partials/cab_staff.html" %}
+{% include "partials/anios.html" %}
+<div class="barra-acciones"><a class="boton sec" href="{% url 'admin:cuentas_usuario_add' %}">+ Crear cuenta de docente</a></div>
+<div class="lista">
+  {% for d in docentes %}
+  <a class="fila-est" href="{% url 'g_docente' d.pk %}{% if anio %}?anio={{ anio.pk }}{% endif %}">
+    <span class="avatar avatar-sm"><span aria-hidden="true">{{ d.first_name|slice:":1"|upper }}{{ d.last_name|slice:":1"|upper }}</span></span>
+    <div class="nombre">{{ d.get_full_name|default:d.username }}
+      <div class="mini">{% if d.cursos_txt %}{{ d.cursos_txt|join:", " }} · {{ d.materias_n }} dimensi{{ d.materias_n|pluralize:"ón,ones" }}{% else %}Sin asignaciones en {{ anio.nombre }}{% endif %}{% if d.dirige %} · Director(a) de {{ d.dirige|join:", " }}{% endif %}</div></div>
+    <span class="progreso">Asignar</span>
+  </a>
+  {% empty %}<div class="fila-est">No hay cuentas con rol Docente.</div>{% endfor %}
+</div>
+{% endblock %}

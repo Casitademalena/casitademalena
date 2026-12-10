@@ -1,0 +1,50 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Pagos · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'pagos' %}?anio={{ curso.anio_id }}">Pagos {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-pagos"><span class="cab-icono">{% icono "wallet" %}</span><div class="cab-texto"><h1>Pensiones de {{ curso.nombre }}</h1><p>Haz clic en un mes para marcarlo como pagado (otro clic lo desmarca)</p></div></header>
+<div class="leyenda-pagos">
+  <span><i style="background:#16a34a;border-color:#16a34a"></i> Pagado</span>
+  <span><i style="background:var(--rojo-claro);border-color:#f4a3b0"></i> Pendiente (mes actual o anterior)</span>
+  <span><i style="background:#f9fafb"></i> Por llegar (no genera recordatorio)</span>
+</div>
+<form method="post" action="{% url 'pagos_marcar' curso.pk %}" id="form-pagos">{% csrf_token %}
+<div class="tabla-envoltura"><table class="grid">
+  <thead><tr><th class="nombre">Niño</th>{% for n, nombre in meses %}<th title="{{ nombre }}">{{ nombre|slice:":3" }}</th>{% endfor %}<th>Debe</th></tr></thead>
+  <tbody>
+  {% for f in filas %}
+  <tr id="m{{ f.matricula.pk }}">
+    <td class="nombre">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}{% if f.matricula.exento_pension %} <span class="mini">(exento)</span>{% endif %}</td>
+    {% for c in f.celdas %}<td><button type="submit" name="celda" value="{{ f.matricula.pk }}-{{ c.mes }}" class="celda-pago {{ c.estado }}" aria-label="{{ f.matricula.estudiante.nombres }}, mes {{ c.mes }}: {{ c.estado }}" title="{{ c.estado|capfirst }}">{% if c.estado == "pagado" %}✓{% elif c.estado == "debe" %}!{% endif %}</button></td>{% endfor %}
+    <td class="debe"><strong>{{ f.debe|default:"" }}</strong></td>
+  </tr>
+  {% empty %}<tr><td colspan="14">No hay estudiantes en este curso.</td></tr>{% endfor %}
+  </tbody>
+</table></div>
+</form>
+<div class="barra-fija">
+  <form method="post" action="{% url 'pagos_recordar' curso.pk %}">{% csrf_token %}<button class="boton rojo" type="submit" {% if not deudores %}disabled{% endif %}>Enviar recordatorio a {{ deudores }} familia{{ deudores|pluralize }}</button></form>
+  <span class="ayuda">Las familias con meses pendientes también ven el aviso cada vez que entran a la plataforma.</span>
+</div>
+<script>
+(function () {
+  var form = document.getElementById("form-pagos");
+  form.addEventListener("click", function (ev) {
+    var b = ev.target.closest("button.celda-pago");
+    if (!b) return;
+    ev.preventDefault();
+    var datos = new FormData(form); datos.append("celda", b.value);
+    b.disabled = true;
+    fetch(form.action, { method: "POST", body: datos, headers: { "X-Requested-With": "fetch" }, credentials: "same-origin" })
+      .then(function (r) { if (!r.ok) throw r; return r.json(); })
+      .then(function (j) {
+        b.className = "celda-pago " + j.estado;
+        b.textContent = j.estado === "pagado" ? "✓" : (j.estado === "debe" ? "!" : "");
+        b.closest("tr").querySelector(".debe strong").textContent = j.debe || "";
+      })
+      .catch(function () { form.requestSubmit ? form.requestSubmit(b) : form.submit(); })
+      .finally(function () { b.disabled = false; });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,5 @@
+{% extends "impresion_base.html" %}
+{% block titulo %}Boletines {{ periodo.nombre }}{% endblock %}
+{% block contenido %}
+{% for inf in informes %}{% include "partials/boletin.html" %}{% empty %}<p>No hay estudiantes.</p>{% endfor %}
+{% endblock %}

@@ -1,0 +1,18 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ modulo.titulo }} · {{ estudiante.nombres }}{% endblock %}
+{% block contenido %}
+<nav class="migas" aria-label="Ruta">
+  <a href="{% url 'inicio' %}">Mis estudiantes</a><span>›</span>
+  <a href="{% url 'estudiante' estudiante.pk %}">{{ estudiante.nombres }}</a><span>›</span>
+  <span>{{ modulo.titulo }}</span>
+</nav>
+<header class="cab-modulo mod-{{ modulo.clave }}">
+  <span class="cab-icono">{% icono modulo.icono %}</span>
+  <div class="cab-texto">
+    <h1>{{ modulo.titulo }}</h1>
+    <p>{{ estudiante.nombre_completo }}{% if matricula %} · {{ matricula.curso.nombre }}{% endif %}</p>
+  </div>
+  {% include "partials/avatar.html" with e=estudiante size="sm" %}
+</header>
+{% block modulo %}{% endblock %}
+{% endblock %}

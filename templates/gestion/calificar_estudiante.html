@@ -1,0 +1,99 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ estudiante.nombres }} · {{ periodo.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}?anio={{ curso.anio_id }}">Boletines {{ curso.anio }}</a><span>›</span><a href="{% url 'g_boletines_curso' curso.pk %}?periodo={{ periodo.pk }}">{{ curso.nombre }}</a><span>›</span><span>{{ estudiante.nombres }}</span></nav>
+<header class="cab-modulo mod-boletines">
+  {% include "partials/avatar.html" with e=estudiante size="md" %}
+  <div class="cab-texto"><h1>{{ estudiante.apellidos }} {{ estudiante.nombres }}</h1><p>{{ curso.nombre }} · {{ periodo.nombre }} · niño {{ posicion }} de {{ total }}</p></div>
+</header>
+<div class="nav-est">
+  <nav class="pestanas" style="margin:0">{% for p in periodos %}<a href="?periodo={{ p.pk }}" {% if p == periodo %}aria-current="page"{% endif %}>{{ p.nombre }}{% if p.cerrado %} 🔒{% endif %}</a>{% endfor %}</nav>
+  <div class="acciones">
+    {% if anterior %}<a class="boton sec" href="{% url 'g_calificar_estudiante' curso.pk anterior.pk %}?periodo={{ periodo.pk }}">← {{ anterior.estudiante.nombres }}</a>{% endif %}
+    {% if siguiente %}<a class="boton sec" href="{% url 'g_calificar_estudiante' curso.pk siguiente.pk %}?periodo={{ periodo.pk }}">{{ siguiente.estudiante.nombres }} →</a>{% endif %}
+  </div>
+</div>
+<section class="flujo estado-{{ informe.estado }}">
+  <div><span class="estado-chip {{ informe.estado }}">{{ informe.get_estado_display }}</span>
+    {% if informe.enviado_por %}<small>Firmado por {{ informe.enviado_por.get_full_name|default:informe.enviado_por.username }} el {{ informe.enviado_en|date:"j/m/Y H:i" }}</small>{% endif %}
+    {% if informe.aprobado_por %}<small>Aprobado por {{ informe.aprobado_por.get_full_name|default:informe.aprobado_por.username }} el {{ informe.aprobado_en|date:"j/m/Y H:i" }}</small>{% endif %}
+    {% if informe.estado == "DEVUELTO" and informe.nota_devolucion %}<p class="errores"><strong>Motivo de la devolución:</strong> {{ informe.nota_devolucion }}</p>{% endif %}
+    {% if faltantes and informe.estado != "APROBADO" %}<small>Falta valorar: {{ faltantes|join:", " }}</small>{% endif %}
+  </div>
+  <div class="acciones">
+    {% if puede_firmar and informe.estado in "BORRADOR DEVUELTO" %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="periodo" value="{{ periodo.pk }}"><button class="boton" name="accion" value="enviar" {% if faltantes %}disabled title="Faltan dimensiones por valorar"{% endif %}>Firmar y enviar a aprobación</button></form>
+    {% endif %}
+    {% if puede_aprobar and informe.estado == "ENVIADO" %}
+      <form method="post">{% csrf_token %}<input type="hidden" name="periodo" value="{{ periodo.pk }}"><button class="boton rojo" name="accion" value="aprobar">Aprobar y firmar</button></form>
+    {% endif %}
+    {% if puede_aprobar and informe.estado in "ENVIADO APROBADO" %}
+      <details class="devolver"><summary class="boton sec">Devolver al docente</summary>
+        <form method="post">{% csrf_token %}<input type="hidden" name="periodo" value="{{ periodo.pk }}"><textarea name="motivo" rows="2" placeholder="¿Qué debe corregir?" required></textarea><button class="boton peligro" name="accion" value="devolver">Devolver</button></form>
+      </details>
+    {% endif %}
+  </div>
+</section>
+{% if sin_firma and puede_firmar or sin_firma and puede_aprobar %}<p class="ayuda">Aún no has subido tu firma: <a href="{% url 'g_mi_firma' %}">súbela aquí</a> para que se ponga sola.</p>{% endif %}
+{% if not puede_editar %}<div class="aviso"><strong>Solo lectura.</strong> {% if periodo.cerrado %}El periodo está cerrado.{% else %}El boletín ya fue firmado y enviado; si hay que corregir, la administración lo devuelve.{% endif %}</div>{% endif %}
+<p class="ayuda">Escribe la valoración de 0 a 100. Al escribirla se propone la descripción según el nivel (Excelente 97–100, Sobresaliente 90–96.99, Bueno 80–89.99, Aceptable 65–79.99, Deficiente 0–64.99); puedes ajustarla para este niño.</p>
+<form method="post" id="form-calificar">{% csrf_token %}
+  <input type="hidden" name="periodo" value="{{ periodo.pk }}">
+  {% for b in bloques %}
+  <section class="bloque">
+    <div class="bloque-cab"><h3>{{ b.materia }}</h3><small>Docente: {{ b.docente|default:"sin asignar" }}{% if b.nota %} · Valoración del periodo: <strong>{{ b.nota.valor|floatformat:"-2" }} ({{ b.nota.letra }})</strong>{% endif %}</small></div>
+    <div class="bloque-cuerpo">
+      {% for f in b.logros %}
+      <div class="logro-fila">
+        <label class="logro-texto" for="v_{{ f.logro.pk }}">{{ f.logro.texto }} <small>· {{ f.logro.porcentaje|floatformat:"-2" }}%</small>{% if f.error %}<span class="errores">{{ f.error }}</span>{% endif %}</label>
+        <input class="input-nota{% if f.error %} malo{% endif %}" type="text" inputmode="decimal" autocomplete="off" id="v_{{ f.logro.pk }}" name="v_{{ f.logro.pk }}" value="{{ f.valor|default_if_none:'' }}" data-logro="{{ f.logro.pk }}" placeholder="—" {% if not puede_editar %}disabled{% endif %}>
+        <textarea name="d_{{ f.logro.pk }}" id="d_{{ f.logro.pk }}" rows="2" placeholder="Descripción del desempeño (se propone sola)" {% if not puede_editar %}disabled{% endif %}>{{ f.descripcion }}</textarea>
+      </div>
+      {% empty %}
+      <div class="logro-fila">
+        <label class="logro-texto" for="m_{{ b.materia.pk }}">Valoración de la dimensión <small>(no hay logros creados para este periodo)</small>{% if b.directo.error %}<span class="errores">{{ b.directo.error }}</span>{% endif %}</label>
+        <input class="input-nota{% if b.directo.error %} malo{% endif %}" type="text" inputmode="decimal" id="m_{{ b.materia.pk }}" name="m_{{ b.materia.pk }}" value="{{ b.directo.valor|default_if_none:'' }}" placeholder="—" {% if not puede_editar %}disabled{% endif %}>
+        <textarea name="o_{{ b.materia.pk }}" rows="2" placeholder="Observación (opcional)" {% if not puede_editar %}disabled{% endif %}>{{ b.directo.observacion }}</textarea>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% empty %}
+  <div class="vacio"><strong>No tienes dimensiones asignadas en este curso.</strong><br>La secretaría las asigna en «Docentes».</div>
+  {% endfor %}
+  <section class="bloque">
+    <div class="bloque-cab"><h3>Observaciones del boletín</h3><small>{% if puede_observar %}Las escribe el director de grupo o la secretaría{% else %}Solo el director de grupo o la secretaría las editan{% endif %}</small></div>
+    <div class="bloque-cuerpo">
+      {% if puede_observar and puede_editar %}<textarea name="observaciones" rows="2" placeholder="Ej: Promovido al grado Primero.">{{ informe.observaciones }}</textarea>
+      {% else %}<p style="margin:0">{{ informe.observaciones|default:"Sin observaciones." }}</p>{% endif %}
+    </div>
+  </section>
+  {% if puede_editar and bloques %}
+  <div class="barra-fija">
+    <button class="boton rojo" type="submit">Guardar</button>
+    {% if siguiente %}<button class="boton" type="submit" name="siguiente" value="1">Guardar y seguir con {{ siguiente.estudiante.nombres }} →</button>{% endif %}
+    <a class="boton sec" href="{% url 'g_imprimir_boletines' curso.pk %}?periodo={{ periodo.pk }}&matricula={{ matricula.pk }}" target="_blank">Ver boletín</a>
+  </div>
+  {% endif %}
+</form>
+{{ sugerencias|json_script:"sugerencias" }}
+<script>
+(function () {
+  var sug = JSON.parse(document.getElementById("sugerencias").textContent);
+  var escala = [[97, "Excelente"], [90, "Sobresaliente"], [80, "Bueno"], [65, "Aceptable"], [0, "Deficiente"]];
+  function nivel(v) { for (var i = 0; i < escala.length; i++) if (v >= escala[i][0]) return escala[i][1]; return "Deficiente"; }
+  var todas = {};
+  Object.keys(sug).forEach(function (k) { todas[k] = Object.values(sug[k]).filter(Boolean); });
+  document.querySelectorAll("input[data-logro]").forEach(function (inp) {
+    inp.addEventListener("input", function () {
+      var id = inp.dataset.logro, v = parseFloat(inp.value.replace(",", "."));
+      var area = document.getElementById("d_" + id);
+      if (isNaN(v) || v < 0 || v > 100 || !sug[id]) return;
+      var texto = sug[id][nivel(v)];
+      // Solo reemplaza si está vacía o si tiene una sugerencia anterior (no lo que escribió el docente).
+      if (texto && (area.value.trim() === "" || todas[id].indexOf(area.value.trim()) !== -1)) area.value = texto;
+    });
+  });
+})();
+</script>
+{% endblock %}

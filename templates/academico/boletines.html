@@ -1,0 +1,21 @@
+{% extends "academico/modulo_base.html" %}{% load portal %}
+{% block modulo %}
+{% if historial|length > 1 %}
+  <h2 class="titulo-seccion">Años en el colegio</h2>
+  <nav class="pestanas anios-historial" aria-label="Años lectivos">
+    {% for m in historial %}<a href="?matricula={{ m.pk }}" {% if m == matricula_bol %}aria-current="page"{% endif %}>{{ m.curso.anio.nombre }} · {{ m.curso.grado.nombre|default:m.curso.nombre }}</a>{% endfor %}
+  </nav>
+{% endif %}
+{% if periodos %}
+  {% if matricula_bol and matricula and matricula_bol != matricula %}<p class="aviso-suave">Estás viendo un año anterior: <strong>{{ matricula_bol.curso.nombre }} · {{ matricula_bol.curso.anio.nombre }}</strong>.</p>{% endif %}
+  <nav class="pestanas" aria-label="Periodos">
+    {% for p in periodos %}<a href="?matricula={{ matricula_bol.pk }}&periodo={{ p.pk }}" {% if p == periodo %}aria-current="page"{% endif %}>{{ p.nombre }}</a>{% endfor %}
+  </nav>
+  {% if informe %}
+    <div class="boletin-pantalla">{% include "partials/boletin.html" with inf=informe %}</div>
+    <p class="no-imprimir" style="margin-top:1.25rem"><a class="boton sec" href="{% url 'boletin_imprimir' estudiante.pk %}?matricula={{ matricula_bol.pk }}&periodo={{ periodo.pk }}" target="_blank">{% icono "printer" %} Imprimir o descargar en PDF</a></p>
+  {% endif %}
+{% else %}
+  <div class="vacio"><strong>Aún no hay boletines publicados.</strong><br>El colegio los liberará al terminar cada periodo.</div>
+{% endif %}
+{% endblock %}

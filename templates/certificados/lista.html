@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Certificados de estudio{% endblock %}
+{% block contenido %}
+{% include "partials/cab_staff.html" %}
+<form method="get" class="filtros"><div class="campo"><label for="q">Buscar estudiante (nombre, apellido o documento)</label><input type="text" name="q" id="q" value="{{ q }}" autofocus></div><button class="boton" type="submit">Buscar</button></form>
+{% if q %}
+<div class="lista">{% for e in resultados %}
+  <a class="fila-est" href="{% url 'certificado_emitir' e.pk %}">{% include "partials/avatar.html" with e=e size="sm" %}<div class="nombre">{{ e.apellidos }} {{ e.nombres }} <span class="mini">· {{ e.documento }}</span></div><span class="progreso">Generar</span></a>
+{% empty %}<div class="fila-est">No se encontró ningún estudiante.</div>{% endfor %}</div>
+{% endif %}
+<p class="ayuda">También puedes llegar desde Estudiantes → curso → niño → «Certificado de estudio».</p>
+<h2>Últimos certificados</h2>
+<div class="tabla-envoltura"><table class="notas"><thead><tr><th>N°</th><th>Estudiante</th><th>Tipo</th><th>Fecha</th><th></th></tr></thead><tbody>
+{% for c in emitidos %}<tr{% if c.anulado %} class="oculto"{% endif %}><td>{{ c.numero }}</td><td>{{ c.estudiante }}</td><td>{{ c.get_tipo_display }}{% if c.anulado %} · ANULADO{% endif %}</td><td>{{ c.fecha|date:"j/m/Y" }}</td>
+  <td class="acciones"><a href="{% url 'certificado' c.pk %}" target="_blank">Ver</a>{% if not c.anulado %}<form method="post" action="{% url 'certificado_anular' c.pk %}">{% csrf_token %}<button class="boton peligro" style="padding:.2rem .6rem;font-size:.8rem" onclick="return confirm('¿Anular el certificado {{ c.numero }}?')">Anular</button></form>{% endif %}</td></tr>
+{% empty %}<tr><td colspan="5">Aún no se han generado certificados.</td></tr>{% endfor %}
+</tbody></table></div>
+{% include "partials/paginas.html" with q="" %}
+{% endblock %}

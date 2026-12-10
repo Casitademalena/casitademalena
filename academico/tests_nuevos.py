@@ -1,0 +1,417 @@
+"""Pruebas de la versión 2: boletín descriptivo, navegación por curso, mensajería, pagos, documentos y certificados."""
+from datetime import date
+from decimal import Decimal
+
+from django.conf import settings
+from django.core import mail
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import connection
+from django.db.migrations.executor import MigrationExecutor
+from django.test import TestCase, TransactionTestCase
+from django.urls import reverse
+
+from certificados.models import Certificado
+from cuentas.models import AutorizacionDatos, Usuario
+from documentos.models import Documento
+from mensajes.models import Hilo, MensajeHilo
+from pagos import servicio as pagos
+from pagos.models import ConfiguracionPension, Pago
+
+from .models import (
+    AnioLectivo, AsignacionDocente, CalificacionLogro, Curso, Estudiante, Grado, InformePeriodo, Logro, Materia,
+    Matricula, Nota, Periodo, Vinculo,
+)
+
+
+class Base(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        cls.anio = AnioLectivo.objects.create(nombre="2026", activo=True)
+        cls.grado = Grado.objects.create(nombre="Transición", orden=4)
+        cls.prof = Usuario.objects.create_user("prof", password="x", rol="DOCENTE", first_name="Ana", email="prof@x.co")
+        cls.prof2 = Usuario.objects.create_user("prof2", password="x", rol="DOCENTE", first_name="Bea")
+        cls.sec = Usuario.objects.create_user("sec", password="x", rol="ADMIN")
+        cls.curso = Curso.objects.create(anio=cls.anio, nombre="Transición A", grado=cls.grado, director=cls.prof)
+        cls.otro_curso = Curso.objects.create(anio=cls.anio, nombre="Jardín A")
+        cls.cog = Materia.objects.create(nombre="Dimensión Cognitiva", orden=1)
+        cls.ing = Materia.objects.create(nombre="Lengua Inglesa", orden=2)
+        AsignacionDocente.objects.create(docente=cls.prof, curso=cls.curso, materia=cls.cog)
+        AsignacionDocente.objects.create(docente=cls.prof2, curso=cls.curso, materia=cls.ing)
+        cls.p1 = Periodo.objects.create(anio=cls.anio, numero=1, nombre="Primer periodo", publicado=True, cerrado=True)
+        cls.p2 = Periodo.objects.create(anio=cls.anio, numero=2, nombre="Segundo periodo")
+        cls.papa = Usuario.objects.create_user("papa", password="x", rol="ACUDIENTE", email="papa@x.co")
+        cls.mama = Usuario.objects.create_user("mama", password="x", rol="ACUDIENTE", email="mama@x.co")
+        cls.ana = Estudiante.objects.create(documento="1", nombres="Ana", apellidos="Uno", fecha_nacimiento=date(2020, 1, 1))
+        cls.luis = Estudiante.objects.create(documento="2", nombres="Luis", apellidos="Dos", fecha_nacimiento=date(2020, 1, 1))
+        cls.m_ana = Matricula.objects.create(estudiante=cls.ana, curso=cls.curso)
+        cls.m_luis = Matricula.objects.create(estudiante=cls.luis, curso=cls.curso)
+        Vinculo.objects.create(acudiente=cls.papa, estudiante=cls.ana, parentesco="PADRE", es_principal=True)
+        Vinculo.objects.create(acudiente=cls.mama, estudiante=cls.luis, parentesco="MADRE", es_principal=True)
+        for u in (cls.papa, cls.mama):
+            AutorizacionDatos.objects.create(usuario=u, version=settings.VERSION_AUTORIZACION)
+        cls.l1 = Logro.objects.create(curso=cls.curso, materia=cls.cog, texto="Cuenta hasta 100", porcentaje=60,
+                                      desc_excelente="Cuenta con total seguridad.", desc_bueno="Cuenta con algunas ayudas.")
+        cls.l2 = Logro.objects.create(curso=cls.curso, materia=cls.cog, texto="Escribe números", porcentaje=40,
+                                      desc_excelente="Escribe con precisión.")
+
+    def entrar(self, u):
+        self.client.login(username=u, password="x")
+
+
+class BoletinDescriptivoTest(Base):
+    def url(self, mat=None):
+        return reverse("g_calificar_estudiante", args=[self.curso.pk, (mat or self.m_ana).pk]) + f"?periodo={self.p2.pk}"
+
+    def test_docente_califica_un_nino_con_todas_sus_dimensiones(self):
+        self.entrar("prof")
+        r = self.client.get(self.url())
+        self.assertContains(r, "Cuenta hasta 100")
+        self.assertNotContains(r, f"name=\"m_{self.ing.pk}\"")  # la dicta otra docente: no la puede calificar
+        self.assertContains(r, "Falta valorar: Dimensión Cognitiva, Lengua Inglesa")
+        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "100", f"d_{self.l1.pk}": "",
+                                          f"v_{self.l2.pk}": "85"})
+        self.assertEqual(r.status_code, 302)
+        c = CalificacionLogro.objects.get(matricula=self.m_ana, logro=self.l1, periodo=self.p2)
+        self.assertEqual(c.descripcion, "Cuenta con total seguridad.")  # descripción sugerida por nivel
+        nota = Nota.objects.get(matricula=self.m_ana, materia=self.cog, periodo=self.p2)
+        self.assertEqual(nota.valor, Decimal("94.00"))  # 100*60% + 85*40%
+        self.assertEqual(nota.letra, "A")
+
+    def test_valor_invalido_no_guarda_nada(self):
+        self.entrar("prof")
+        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "120", f"v_{self.l2.pk}": "90"})
+        self.assertContains(r, "Debe estar entre 0 y 100")
+        self.assertFalse(CalificacionLogro.objects.exists())
+
+    def test_periodo_cerrado_bloquea_al_docente(self):
+        self.entrar("prof")
+        url = reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={self.p1.pk}"
+        self.assertEqual(self.client.post(url, {"periodo": self.p1.pk}).status_code, 403)
+
+    def test_docente_no_entra_a_curso_ajeno(self):
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("g_boletines_curso", args=[self.otro_curso.pk])).status_code, 404)
+
+    def calificar_todo(self, mat=None):
+        mat = mat or self.m_ana
+        self.entrar("prof")
+        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "90", f"v_{self.l2.pk}": "90", "observaciones": "Promovida al grado Primero."})
+        self.entrar("prof2")
+        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"m_{self.ing.pk}": "95"})
+
+    def test_flujo_docente_firma_admin_aprueba_y_luego_lo_ve_la_familia(self):
+        self.calificar_todo()
+        inf = InformePeriodo.objects.get(matricula=self.m_ana, periodo=self.p2)
+        self.assertEqual(inf.observaciones, "Promovida al grado Primero.")
+        # Solo el director de grupo firma y envía (la de inglés no)
+        self.entrar("prof2")
+        self.assertEqual(self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk}).status_code, 403)
+        self.entrar("prof")
+        self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
+        inf.refresh_from_db()
+        self.assertEqual((inf.estado, inf.enviado_por), ("ENVIADO", self.prof))
+        # Ya firmado: el docente no puede cambiar valoraciones ni el docente aprueba
+        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "10"}).status_code, 403)
+        self.assertEqual(self.client.post(self.url(), {"accion": "aprobar", "periodo": self.p2.pk}).status_code, 403)
+        # La familia aún no lo ve
+        self.entrar("papa")
+        self.assertNotContains(self.client.get(reverse("boletines", args=[self.ana.pk])), "Promovida")
+        # La administración aprueba y firma
+        self.entrar("sec")
+        self.client.post(self.url(), {"accion": "aprobar", "periodo": self.p2.pk})
+        inf.refresh_from_db()
+        self.assertEqual((inf.estado, inf.aprobado_por), ("APROBADO", self.sec))
+        self.assertTrue(any("papa@x.co" in m.bcc for m in mail.outbox))
+        self.entrar("papa")
+        r = self.client.get(reverse("boletines", args=[self.ana.pk]) + f"?periodo={self.p2.pk}")
+        self.assertContains(r, "Promovida al grado Primero.")
+        self.assertContains(r, "Cuenta hasta 100")
+        self.assertNotContains(r, "BORRADOR")
+        self.client.logout()
+        r = self.client.get(reverse("verificar_boletin", args=[inf.codigo]))
+        self.assertContains(r, "auténtico")
+        self.assertNotContains(r, "Ana Uno")  # solo iniciales
+
+    def test_no_se_envia_incompleto(self):
+        self.entrar("prof")
+        self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "90"})
+        self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
+        self.assertEqual(InformePeriodo.objects.get(matricula=self.m_ana, periodo=self.p2).estado, "BORRADOR")
+
+    def test_devolver_con_motivo_y_reenviar(self):
+        self.calificar_todo()
+        self.entrar("prof")
+        self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
+        self.entrar("sec")
+        self.client.post(self.url(), {"accion": "devolver", "periodo": self.p2.pk, "motivo": "Revisar inglés"})
+        inf = InformePeriodo.objects.get(matricula=self.m_ana, periodo=self.p2)
+        self.assertEqual((inf.estado, inf.nota_devolucion), ("DEVUELTO", "Revisar inglés"))
+        self.entrar("prof")
+        self.assertContains(self.client.get(reverse("panel")), "1 devuelto")
+        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "80", f"v_{self.l2.pk}": "90"}).status_code, 302)
+
+    def test_aprobar_y_enviar_en_bloque(self):
+        self.calificar_todo(self.m_ana)
+        self.calificar_todo(self.m_luis)
+        url = reverse("g_boletines_curso", args=[self.curso.pk])
+        self.entrar("prof")
+        self.client.post(url, {"accion": "enviar_todos", "periodo": self.p2.pk})
+        self.assertEqual(InformePeriodo.objects.filter(periodo=self.p2, estado="ENVIADO").count(), 2)
+        self.assertEqual(self.client.post(url, {"accion": "aprobar_todos", "periodo": self.p2.pk}).status_code, 403)
+        self.entrar("sec")
+        self.client.post(url, {"accion": "aprobar_todos", "periodo": self.p2.pk})
+        self.assertEqual(InformePeriodo.objects.filter(periodo=self.p2, estado="APROBADO").count(), 2)
+
+    def test_firma_en_imagen_sale_en_el_boletin(self):
+        from io import BytesIO
+        from PIL import Image
+        buf = BytesIO()
+        Image.new("RGB", (300, 100), "white").save(buf, "PNG")
+        img = Image.open(BytesIO(buf.getvalue())).copy()
+        for x in range(50, 250):
+            img.putpixel((x, 50), (0, 0, 0))
+        buf = BytesIO(); img.save(buf, "PNG")
+        self.entrar("prof")
+        self.client.post(reverse("g_mi_firma"), {"cargo": "Directora", "imagen": SimpleUploadedFile("f.png", buf.getvalue(), content_type="image/png")})
+        self.prof.refresh_from_db()
+        self.assertTrue(self.prof.tiene_firma)
+        self.assertEqual(self.prof.cargo, "Directora")
+        firma = Image.open(BytesIO(bytes(self.prof.firma)))
+        self.assertEqual(firma.mode, "RGBA")
+        self.assertLess(firma.size[1], 10)  # recortada a la línea; el fondo blanco se quitó
+        self.calificar_todo()
+        self.entrar("prof")
+        self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
+        r = self.client.get(reverse("g_imprimir_boletines", args=[self.curso.pk]) + f"?periodo={self.p2.pk}&matricula={self.m_ana.pk}")
+        self.assertContains(r, "data:image/png;base64,")
+        self.assertContains(r, "BORRADOR")  # aún no aprobado
+
+    def test_logros_se_editan_por_dimension(self):
+        self.entrar("prof")
+        url = reverse("g_logros", args=[self.curso.pk]) + f"?materia={self.cog.pk}"
+        self.assertContains(self.client.get(url), "Escribe números")
+        # Una dimensión que no es suya no se puede abrir: cae en la primera propia
+        self.assertEqual(self.client.get(reverse("g_logros", args=[self.curso.pk]) + f"?materia={self.ing.pk}").context["materia"], self.cog)
+
+    def test_mismos_logros_en_todos_los_periodos(self):
+        self.entrar("prof")
+        for p in (self.p2, Periodo.objects.create(anio=self.anio, numero=3, nombre="Tercer periodo")):
+            r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={p.pk}")
+            self.assertContains(r, "Cuenta hasta 100")
+
+    def test_copiar_logros_de_otro_curso(self):
+        jardin_b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado)
+        AsignacionDocente.objects.create(docente=self.prof, curso=jardin_b, materia=self.cog)
+        self.entrar("prof")
+        self.client.post(reverse("g_logros", args=[jardin_b.pk]), {"accion": "copiar", "materia": self.cog.pk, "origen": self.curso.pk})
+        self.assertEqual(list(Logro.objects.filter(curso=jardin_b).values_list("texto", flat=True)), ["Cuenta hasta 100", "Escribe números"])
+
+    def test_imprimir_curso(self):
+        self.entrar("sec")
+        r = self.client.get(reverse("g_imprimir_boletines", args=[self.curso.pk]) + f"?periodo={self.p2.pk}")
+        self.assertContains(r, "Boletín descriptivo", count=2)
+
+
+class CopiarAnioTest(Base):
+    def test_copia_cursos_dimensiones_y_logros_sin_sobrescribir(self):
+        nuevo = AnioLectivo.objects.create(nombre="2027")
+        ya = Curso.objects.create(anio=nuevo, nombre="Transición A", grado=self.grado)
+        Logro.objects.create(curso=ya, materia=self.cog, texto="Propio del 2027")
+        self.entrar("sec")
+        self.client.post(reverse("g_copiar_anio"), {"origen": self.anio.pk, "destino": nuevo.pk})
+        self.assertEqual(list(Logro.objects.filter(curso=ya).values_list("texto", flat=True)), ["Propio del 2027"])  # no se tocó
+        self.assertTrue(Curso.objects.filter(anio=nuevo, nombre="Jardín A").exists())
+        self.assertEqual(AsignacionDocente.objects.get(curso=ya, materia=self.ing).docente, self.prof2)
+        self.assertEqual(Periodo.objects.filter(anio=nuevo).count(), 4)
+        self.assertFalse(Matricula.objects.filter(curso__anio=nuevo).exists())
+
+    def test_solo_admin(self):
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("g_copiar_anio")).status_code, 403)
+
+    def test_anio_nuevo_trae_4_periodos(self):
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        self.client.post(reverse("admin:academico_aniolectivo_add"), {"nombre": "2030"})
+        self.assertEqual(list(Periodo.objects.filter(anio__nombre="2030").values_list("numero", flat=True)), [1, 2, 3, 4])
+
+
+class DocentesTest(Base):
+    def test_asignar_varias_dimensiones_y_direccion(self):
+        self.entrar("sec")
+        url = reverse("g_docente", args=[self.prof2.pk])
+        self.client.post(url, {"anio": self.anio.pk, "asig": [f"{self.curso.pk}-{self.cog.pk}", f"{self.otro_curso.pk}-{self.ing.pk}"],
+                               "director": [self.otro_curso.pk]})
+        self.assertEqual(AsignacionDocente.objects.get(curso=self.curso, materia=self.cog).docente, self.prof2)  # reasignada
+        self.assertFalse(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())  # desmarcada
+        self.otro_curso.refresh_from_db()
+        self.assertEqual(self.otro_curso.director, self.prof2)
+
+    def test_solo_administrativos(self):
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("g_docentes")).status_code, 403)
+
+
+class MensajesTest(Base):
+    def test_envio_a_curso_crea_conversaciones_privadas(self):
+        self.entrar("prof")
+        r = self.client.post(reverse("mensajes_nuevo"), {"curso": self.curso.pk, "alcance": "todo", "asunto": "Salida", "cuerpo": "Hola familias"})
+        self.assertEqual(Hilo.objects.count(), 2)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(sorted(mail.outbox[0].bcc), ["mama@x.co", "papa@x.co"])  # copia oculta
+        self.assertNotIn("Hola familias", mail.outbox[0].body)  # el correo no lleva el contenido
+        h_ana = Hilo.objects.get(estudiante=self.ana)
+        # El papá responde: solo él y la docente lo ven
+        self.entrar("papa")
+        self.client.post(reverse("mensajes_hilo", args=[h_ana.pk]), {"cuerpo": "Gracias profe"})
+        self.assertEqual(MensajeHilo.objects.filter(autor=self.papa).count(), 1)
+        self.entrar("mama")
+        self.assertEqual(self.client.get(reverse("mensajes_hilo", args=[h_ana.pk])).status_code, 404)
+        self.assertNotContains(self.client.get(reverse("mensajes")), "Gracias profe")
+        self.entrar("prof2")
+        self.assertEqual(self.client.get(reverse("mensajes_hilo", args=[h_ana.pk])).status_code, 404)
+        self.entrar("prof")
+        self.assertContains(self.client.get(reverse("panel")), "1 sin leer")
+        self.assertContains(self.client.get(reverse("mensajes_hilo", args=[h_ana.pk])), "Gracias profe")
+
+    def test_envio_individual(self):
+        self.entrar("prof")
+        self.client.post(reverse("mensajes_nuevo"), {"curso": self.curso.pk, "alcance": "algunos", "estudiantes": [self.m_luis.pk],
+                                                     "asunto": "Cita", "cuerpo": "Te espero"})
+        self.assertEqual(list(Hilo.objects.values_list("estudiante", flat=True)), [self.luis.pk])
+
+    def test_docente_no_escribe_a_curso_ajeno(self):
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("mensajes_nuevo") + f"?curso={self.otro_curso.pk}").status_code, 404)
+        self.assertEqual(self.client.get(reverse("mensajes_nuevo") + "?curso=todos").status_code, 404)
+
+
+class PagosTest(Base):
+    def test_solo_meses_actual_y_anteriores_cuentan(self):
+        ConfiguracionPension.objects.create(anio=self.anio, mes_inicio=2, mes_fin=11)
+        Pago.objects.create(matricula=self.m_ana, mes=2)
+        self.assertEqual(pagos.pendientes(self.m_ana, hoy=date(2026, 4, 10)), [3, 4])  # mayo en adelante no cuenta
+        self.assertEqual(pagos.pendientes(self.m_ana, hoy=date(2026, 1, 15)), [])
+        self.assertEqual(pagos.pendientes(self.m_ana, hoy=date(2025, 12, 1)), [])
+        self.assertEqual(len(pagos.pendientes(self.m_ana, hoy=date(2027, 3, 1))), 9)  # año terminado: todo lo no pagado
+        self.m_ana.exento_pension = True
+        self.assertEqual(pagos.pendientes(self.m_ana, hoy=date(2026, 6, 1)), [])
+
+    def test_marcar_con_un_clic(self):
+        self.entrar("sec")
+        url = reverse("pagos_marcar", args=[self.curso.pk])
+        r = self.client.post(url, {"celda": f"{self.m_ana.pk}-3"}, HTTP_X_REQUESTED_WITH="fetch")
+        self.assertEqual(r.json()["estado"], "pagado")
+        self.assertTrue(Pago.objects.filter(matricula=self.m_ana, mes=3).exists())
+        self.client.post(url, {"celda": f"{self.m_ana.pk}-3"})
+        self.assertFalse(Pago.objects.filter(matricula=self.m_ana, mes=3).exists())
+
+    def test_docentes_y_padres_no_gestionan_pagos(self):
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("pagos")).status_code, 403)
+        self.entrar("papa")
+        self.assertNotEqual(self.client.post(reverse("pagos_marcar", args=[self.curso.pk]), {"celda": f"{self.m_ana.pk}-3"}).status_code, 200)
+        self.assertFalse(Pago.objects.exists())
+
+    def test_aviso_y_recordatorio(self):
+        hoy = date.today()
+        anio = AnioLectivo.objects.create(nombre=str(hoy.year + 10))  # aún no empieza
+        self.assertEqual(pagos.meses_exigibles(anio), [])
+        self.anio.nombre = str(hoy.year)
+        self.anio.save()
+        if hoy.month >= 2:
+            self.entrar("papa")
+            self.assertContains(self.client.get(reverse("inicio")), "Recordatorio de pago de pensión")
+            self.entrar("sec")
+            self.client.post(reverse("pagos_recordar", args=[self.curso.pk]))
+            self.assertTrue(any("papa@x.co" in m.to for m in mail.outbox))
+
+
+class DocumentosTest(Base):
+    def subir(self, **extra):
+        datos = {"accion": "subir", "titulo": "Manual", "categoria": "MANUAL", "publico": "TODOS", "publicado": "on",
+                 "archivo": SimpleUploadedFile("manual.pdf", b"%PDF-1.4 prueba", content_type="application/pdf")}
+        datos.update(extra)
+        return self.client.post(reverse("documentos"), datos)
+
+    def test_admin_sube_y_familias_ven(self):
+        self.entrar("sec")
+        self.subir()
+        doc = Documento.objects.get()
+        self.entrar("papa")
+        self.assertContains(self.client.get(reverse("documentos")), "Manual")
+        r = self.client.get(reverse("documento", args=[doc.pk]))
+        self.assertEqual(r.content, b"%PDF-1.4 prueba")
+        self.assertEqual(r["X-Content-Type-Options"], "nosniff")
+
+    def test_rechaza_formatos_peligrosos(self):
+        self.entrar("sec")
+        self.subir(archivo=SimpleUploadedFile("virus.html", b"<script>", content_type="text/html"))
+        self.assertFalse(Documento.objects.exists())
+
+    def test_publico_y_curso(self):
+        self.entrar("sec")
+        self.subir(titulo="Solo docentes", publico="DOCENTES")
+        self.subir(titulo="Solo Jardín", curso=self.otro_curso.pk)
+        d1, d2 = Documento.objects.get(titulo="Solo docentes"), Documento.objects.get(titulo="Solo Jardín")
+        self.entrar("papa")
+        self.assertEqual(self.client.get(reverse("documento", args=[d1.pk])).status_code, 404)
+        self.assertEqual(self.client.get(reverse("documento", args=[d2.pk])).status_code, 404)
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("documento", args=[d1.pk])).status_code, 200)
+        self.assertEqual(self.client.post(reverse("documento_cambiar", args=[d1.pk]), {"accion": "borrar"}).status_code, 404)
+
+
+class CertificadosTest(Base):
+    def test_certificado_activo(self):
+        self.entrar("sec")
+        r = self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "A quien interese"})
+        cert = Certificado.objects.get()
+        self.assertRedirects(r, reverse("certificado", args=[cert.pk]))
+        self.assertIn("ACTIVO(A)", cert.texto)
+        self.assertIn("TRANSICIÓN", cert.texto)
+        self.assertEqual(cert.numero, 1)
+
+    def test_certificado_historico_con_periodos(self):
+        self.m_ana.estado = Matricula.Estado.RETIRADA
+        self.m_ana.save()
+        self.entrar("sec")
+        self.client.post(reverse("certificado_emitir", args=[self.ana.pk]),
+                         {"tipo": "HISTORICO", "dirigido_a": "X", "matriculas": [self.m_ana.pk], f"hasta_{self.m_ana.pk}": self.p1.pk})
+        cert = Certificado.objects.get()
+        self.assertIn("cursó", cert.texto)
+        self.assertIn("primer periodo", cert.texto)
+        self.assertIn("retirado(a)", cert.texto)
+
+    def test_acceso_y_verificacion(self):
+        self.entrar("sec")
+        self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "X"})
+        cert = Certificado.objects.get()
+        self.entrar("papa")
+        self.assertEqual(self.client.get(reverse("certificado", args=[cert.pk])).status_code, 200)
+        self.entrar("mama")
+        self.assertEqual(self.client.get(reverse("certificado", args=[cert.pk])).status_code, 404)
+        self.entrar("prof")
+        self.assertEqual(self.client.get(reverse("certificados")).status_code, 403)
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("verificar_certificado", args=[cert.codigo])), "auténtico")
+        cert.anulado = True
+        cert.save()
+        self.assertContains(self.client.get(reverse("verificar_certificado", args=[cert.codigo])), "anulado")
+
+
+class EscalaMigracionTest(TransactionTestCase):
+    """Las notas viejas (1.0 a 5.0) pasan a la escala 0 a 100 al actualizar."""
+
+    def test_convierte_notas_viejas(self):
+        ex = MigrationExecutor(connection)
+        ex.migrate([("academico", "0006_boletin_descriptivo")])
+        apps = ex.loader.project_state([("academico", "0006_boletin_descriptivo")]).apps
+        A, C, M, P, E, Mt, N = (apps.get_model("academico", n) for n in ("AnioLectivo", "Curso", "Materia", "Periodo", "Estudiante", "Matricula", "Nota"))
+        a = A.objects.create(nombre="2025")
+        mat = Mt.objects.create(estudiante=E.objects.create(documento="9", nombres="X", apellidos="Y", fecha_nacimiento=date(2020, 1, 1)),
+                                curso=C.objects.create(anio=a, nombre="C"))
+        N.objects.create(matricula=mat, materia=M.objects.create(nombre="M"), periodo=P.objects.create(anio=a, numero=1, nombre="P"), valor=Decimal("4.5"))
+        ex = MigrationExecutor(connection)
+        ex.loader.build_graph()
+        ex.migrate(ex.loader.graph.leaf_nodes())
+        self.assertEqual(Nota.objects.get().valor, Decimal("90"))

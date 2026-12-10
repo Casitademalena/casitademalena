@@ -1,0 +1,25 @@
+{% extends "admin/base.html" %}{% load portal %}
+{% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ COLEGIO.nombre }}{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  :root, html[data-theme="light"], html[data-theme="dark"] {
+    --primary: #dbe7f7; --secondary: #1f4e9c; --accent: #fdf0f2;
+    --link-fg: #1f4e9c; --link-hover-color: #c8102e; --link-selected-fg: #1f4e9c;
+    --breadcrumbs-fg: #1f2937; --breadcrumbs-link-fg: #1f4e9c; --breadcrumbs-bg: #eef3fb;
+    --body-bg: #fff; --body-fg: #1f2937; --body-quiet-color: #4b5563; --darkened-bg: #f6f8fc;
+    --header-bg: #1f4e9c; --header-color: #fff; --header-link-color: #fff; --header-branding-color: #fff;
+    --button-bg: #1f4e9c; --button-hover-bg: #183f7e; --default-button-bg: #c8102e; --default-button-hover-bg: #a30d26;
+    --object-tools-bg: #1f4e9c; --object-tools-hover-bg: #c8102e; --selected-row: #eef3fb; --hairline-color: #e5e7eb;
+    color-scheme: light;
+  }
+  #header { border-bottom: 3px solid #c8102e; }
+  #site-name a { display: flex; align-items: center; gap: .6rem; font-weight: 800; letter-spacing: .02em; }
+  #site-name img { height: 34px; background: #fff; border-radius: 6px; padding: 2px; }
+  .volver-panel { display: inline-block; padding: .35rem .8rem; background: #fff; color: #1f4e9c !important; border-radius: 8px; font-weight: 700; margin: .5rem 1rem; }
+</style>
+<script>try { localStorage.setItem("theme", "light"); document.documentElement.setAttribute("data-theme", "light"); } catch (e) {}</script>
+{% endblock %}
+{% block branding %}
+<div id="site-name"><a href="{% url 'panel' %}">{% if COLEGIO.tiene_logo %}<img src="{% logo_url COLEGIO %}" alt="">{% endif %}<span>{{ COLEGIO.nombre }}</span></a></div>
+{% endblock %}
+{% block nav-global %}<a class="volver-panel" href="{% url 'panel' %}">← Volver al panel</a>{% endblock %}

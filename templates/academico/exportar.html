@@ -1,0 +1,15 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'panel' %}">Panel</a> › Exportar a Excel</div>{% endblock %}
+{% block content %}
+<p>Se descarga un archivo de Excel con datos de menores de edad. Guárdalo solo en equipos del colegio y bórralo cuando ya no lo necesites. Cada descarga queda registrada.</p>
+<form method="post">{% csrf_token %}
+  {{ form.non_field_errors }}
+  <fieldset class="module aligned">
+    <div class="form-row"><label>{{ form.tipo.label }}</label>{{ form.tipo }}{{ form.tipo.errors }}</div>
+    <div class="form-row"><label for="{{ form.alcance.id_for_label }}">{{ form.alcance.label }}:</label>{{ form.alcance }}{{ form.alcance.errors }}
+      <div class="help">Elige un periodo, o «Año escolar completo» para ver todos los periodos juntos.</div></div>
+    <div class="form-row"><label for="{{ form.curso.id_for_label }}">{{ form.curso.label }}:</label>{{ form.curso }}{{ form.curso.errors }}</div>
+  </fieldset>
+  <div class="submit-row"><input type="submit" class="default" value="Descargar Excel"></div>
+</form>
+{% endblock %}

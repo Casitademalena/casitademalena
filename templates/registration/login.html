@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Ingresar{% endblock %}
+{% block contenido %}
+<div class="login-marca">
+  {% if COLEGIO.tiene_logo %}<img src="{% logo_url COLEGIO %}" alt="Logo de {{ COLEGIO.nombre }}">{% endif %}
+  <h2>{{ COLEGIO.nombre }}</h2>
+</div>
+<div class="caja">
+  <h1>Bienvenido</h1>
+  <p class="sub">Ingresa con tu número de cédula y tu contraseña.</p>
+  <form method="post">{% csrf_token %}
+    {% if bloqueo %}<p class="errores" role="alert">{{ bloqueo }}</p>{% endif %}
+    {% if form.non_field_errors %}<p class="errores" role="alert">Cédula o contraseña incorrectas. Revisa los datos e inténtalo de nuevo.</p>{% endif %}
+    <div class="campo"><label for="{{ form.username.id_for_label }}">Número de cédula</label>{{ form.username }}
+      <small class="ayuda">Sin puntos. El personal sin cédula registrada puede escribir su usuario.</small></div>
+    <div class="campo"><label for="{{ form.password.id_for_label }}">Contraseña</label>{{ form.password }}</div>
+    <input type="hidden" name="next" value="{{ next }}">
+    <button class="boton" type="submit">Ingresar</button>
+  </form>
+  <p style="margin:1.25rem 0 0"><a href="{% url 'password_reset' %}">Olvidé mi contraseña</a></p>
+</div>
+{% endblock %}

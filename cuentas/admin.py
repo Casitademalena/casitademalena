@@ -1,0 +1,85 @@
+from django.contrib import admin
+from django.contrib.auth.admin import UserAdmin
+
+from .models import AutorizacionDatos, IntentoIngreso, Usuario
+
+
+@admin.register(Usuario)
+class UsuarioAdmin(UserAdmin):
+    list_display = ("username", "get_full_name", "rol", "documento", "email", "is_active")
+    list_filter = ("rol", "is_active", "groups")
+    search_fields = ("username", "first_name", "last_name", "documento", "email")
+    fieldsets = UserAdmin.fieldsets + (
+        ("Datos del colegio", {"fields": ("rol", "tipo_documento", "documento", "telefono")}),
+    )
+    # Campos que solo un superusuario puede tocar (evita que alguien se dé más poderes a sí mismo).
+    SOLO_SUPERUSUARIO = ("is_superuser", "is_staff", "groups", "user_permissions")
+
+    def get_readonly_fields(self, request, obj=None):
+        campos = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            campos += [c for c in self.SOLO_SUPERUSUARIO if c not in campos]
+            if obj is not None and obj.pk == request.user.pk:
+                campos += ["rol", "is_active"]  # nadie se cambia su propio rol ni se reactiva
+        return campos
+
+    def get_queryset(self, request):
+        qs = super().get_queryset(request)
+        return qs if request.user.is_superuser else qs.filter(is_superuser=False)
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False  # ni datos ni contraseña del superusuario
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        return super().has_delete_permission(request, obj)
+
+    add_fieldsets = UserAdmin.add_fieldsets + (
+        (
+            "Datos del colegio",
+            {"fields": ("first_name", "last_name", "email", "rol", "tipo_documento", "documento", "telefono")},
+        ),
+    )
+
+
+@admin.register(AutorizacionDatos)
+class AutorizacionDatosAdmin(admin.ModelAdmin):
+    """Solo lectura: es evidencia legal, no se edita."""
+
+    list_display = ("usuario", "version", "fecha", "ip")
+    list_filter = ("version",)
+    search_fields = ("usuario__username", "usuario__documento", "usuario__last_name")
+    readonly_fields = ("usuario", "version", "fecha", "ip")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(IntentoIngreso)
+class IntentoIngresoAdmin(admin.ModelAdmin):
+    """Intentos fallidos de ingreso. Para desbloquear a alguien antes de los 15 minutos, borra sus intentos."""
+
+    list_display = ("usuario", "ip", "fecha")
+    search_fields = ("usuario", "ip")
+    readonly_fields = ("usuario", "ip", "fecha")
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser or request.user.rol == "ADMIN"
+
+    has_view_permission = has_delete_permission = lambda self, request, obj=None: (
+        request.user.is_superuser or request.user.rol == "ADMIN")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False

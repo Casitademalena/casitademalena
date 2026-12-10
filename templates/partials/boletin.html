@@ -1,0 +1,53 @@
+{% load portal %}{# Boletín descriptivo con el formato del colegio. Variable: inf #}
+<article class="boletin">
+  <header class="bol-cab">
+    {% if COLEGIO.tiene_logo %}<img class="bol-logo" src="{% logo_url COLEGIO %}" alt="">{% endif %}
+    <div class="bol-colegio">
+      <strong>{{ COLEGIO.nombre }}</strong>
+      {% if COLEGIO.lema %}<em>{{ COLEGIO.lema }}</em>{% endif %}
+      <span>{% if COLEGIO.telefono %}{{ COLEGIO.telefono }} – {% endif %}{{ COLEGIO.direccion }}{% if COLEGIO.ciudad %} · {{ COLEGIO.ciudad }}{% endif %}</span>
+      <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}{% if COLEGIO.resolucion %} · Resolución {{ COLEGIO.resolucion }}{% endif %}</span>
+    </div>
+  </header>
+  <div class="bol-datos">
+    <div><strong>Boletín descriptivo</strong><br>Año lectivo {{ inf.curso.anio }} · {{ inf.periodo.nombre }}</div>
+    <div>{{ inf.curso.nombre }} – {{ inf.curso.get_jornada_display }} – {{ inf.curso.sede }}<br>Estudiante: <strong>{{ inf.estudiante.apellidos|upper }} {{ inf.estudiante.nombres|upper }}</strong></div>
+    {% if COLEGIO.mostrar_puesto and inf.puesto %}<div>Puesto en el curso: <strong>{{ inf.puesto }}</strong></div>{% endif %}
+  </div>
+  <div class="tabla-envoltura">
+  <table class="bol-tabla">
+    <thead><tr><th>Logro</th><th>Descripción</th><th class="num">%</th>{% for p in inf.periodos %}<th class="num">{{ p.nombre }}</th>{% endfor %}<th class="num">Promedio</th></tr></thead>
+    <tbody>
+    {% for d in inf.dimensiones %}
+      <tr class="bol-dim"><td colspan="3">{{ d.materia }}{% if inf.curso.grado %} – {{ inf.curso.grado }}{% endif %}</td>
+        {% for c in d.celdas %}<td class="num" data-label="P{{ forloop.counter }}">{% if c %}{{ c.valor|floatformat:"-2" }} <span class="letra">({{ c.letra }})</span>{% else %}–{% endif %}</td>{% endfor %}
+        <td class="num" data-label="Promedio">{{ d.promedio|floatformat:"-2"|default:"–" }}</td></tr>
+      {% for l in d.logros %}
+      <tr class="bol-logro"><td class="texto-logro">{{ l.texto }}</td><td class="desc">{{ l.descripcion }}</td><td class="num" data-label="Peso">{{ l.porcentaje|floatformat:"-2" }}%</td>
+        {% for p in inf.periodos %}<td class="num"{% if forloop.last %} data-label="Valoración"{% endif %}>{% if forloop.last %}{{ l.valor|floatformat:"-2"|default:"" }}{% endif %}</td>{% endfor %}<td></td></tr>
+      {% endfor %}
+    {% empty %}
+      <tr><td colspan="9">Todavía no hay valoraciones para este periodo.</td></tr>
+    {% endfor %}
+    </tbody>
+    {% if inf.dimensiones %}<tfoot><tr><td colspan="3">PROMEDIO</td>{% for c in inf.promedios %}<td class="num" data-label="P{{ forloop.counter }}">{% if c %}{{ c.valor|floatformat:"-2" }} <span class="letra">({{ c.letra }})</span>{% else %}–{% endif %}</td>{% endfor %}<td class="num" data-label="General">{{ inf.promedio_general|floatformat:"-2"|default:"–" }}</td></tr></tfoot>{% endif %}
+  </table>
+  </div>
+  <div class="bol-pie">
+    <div class="bol-obs"><strong>Observaciones:</strong> {{ inf.observaciones|default:"—"|linebreaksbr }}</div>
+    <table class="bol-asist">
+      <caption>Consolidado de asistencia en el periodo</caption>
+      <thead><tr><th>Concepto</th><th class="num">Total</th><th class="num">%</th></tr></thead>
+      <tbody>{% for a in inf.asistencia %}<tr><td>{{ a.concepto }}</td><td class="num">{{ a.total }}</td><td class="num">{{ a.pct }}%</td></tr>{% endfor %}</tbody>
+    </table>
+  </div>
+  <p class="bol-escala"><strong>Escala de valores:</strong> {{ inf.escala }}</p>
+  {% if not inf.informe.aprobado %}<p class="bol-borrador">BORRADOR · {{ inf.informe.get_estado_display }} · no es un boletín oficial</p>{% endif %}
+  <div class="bol-firmas">
+    <div>{% if inf.firma_rector.tiene_firma %}<img class="bol-firma" src="{% firma_src inf.firma_rector %}" alt="">{% endif %}<span class="linea"></span>
+      {% if inf.firma_rector %}{{ inf.firma_rector.cargo|default:"Rector(a)" }} {{ inf.firma_rector.get_full_name }}{% else %}Rector(a) {{ COLEGIO.rector }}{% endif %}</div>
+    <div>{% if inf.firma_docente.tiene_firma %}<img class="bol-firma" src="{% firma_src inf.firma_docente %}" alt="">{% endif %}<span class="linea"></span>
+      Director(a) del curso {{ inf.nombre_docente }}</div>
+  </div>
+  {% if inf.informe.aprobado %}<p class="bol-codigo">Código de verificación: {{ inf.codigo }} · Verifícalo en {{ request.scheme }}://{{ request.get_host }}{% url 'verificar_boletin' inf.codigo %}</p>{% endif %}
+</article>

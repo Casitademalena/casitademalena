@@ -1,0 +1,5 @@
+{% load portal %}<div class="tarea" style="--c: {{ t.materia_id|color_materia }}">
+  <span class="materia">{{ t.materia }} · {{ t.fecha_entrega|date:"l j/m"|capfirst }}</span>
+  <strong>{{ t.titulo }}</strong>{% if t.descripcion %}<p>{{ t.descripcion }}</p>{% endif %}
+  {% if es_admin or t.creada_por_id == user.pk %}<form method="post" style="margin-top:.4rem">{% csrf_token %}<button class="boton peligro" style="padding:.25rem .7rem;font-size:.82rem" type="submit" name="borrar" value="{{ t.pk }}">Eliminar</button></form>{% endif %}
+</div>

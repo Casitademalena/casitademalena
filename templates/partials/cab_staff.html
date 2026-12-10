@@ -1,0 +1,6 @@
+{% load portal %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><span>{{ modulo.titulo }}</span></nav>
+<header class="cab-modulo mod-{{ modulo.clave }}">
+  <span class="cab-icono">{% icono modulo.icono %}</span>
+  <div class="cab-texto"><h1>{{ modulo.titulo }}</h1><p>{{ modulo.descripcion }}</p></div>
+</header>

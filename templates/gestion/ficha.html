@@ -1,0 +1,65 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ estudiante.nombres }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_estudiantes' %}?anio={{ curso.anio_id }}">Estudiantes {{ curso.anio }}</a><span>›</span><a href="{% url 'g_estudiantes_curso' curso.pk %}">{{ curso.nombre }}</a><span>›</span><span>{{ estudiante.nombres }}</span></nav>
+<section class="perfil">
+  {% include "partials/avatar.html" with e=estudiante size="lg" %}
+  <div>
+    <h1>{{ estudiante.nombre_completo }}</h1>
+    <p>{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }} · nació el {{ estudiante.fecha_nacimiento|date:"j/m/Y" }}</p>
+    <p>{{ curso.nombre }} · {{ curso.anio }} · {{ matricula.get_estado_display }}{% if matricula.exento_pension %} · exento de pensión{% endif %}</p>
+  </div>
+</section>
+<div class="barra-acciones">
+  <a class="boton sec" href="{% url 'g_calificar_estudiante' curso.pk matricula.pk %}">Calificar boletín</a>
+  <a class="boton sec" href="{% url 'mensajes_nuevo' %}?curso={{ curso.pk }}&estudiante={{ matricula.pk }}">Escribir a la familia</a>
+  {% if es_admin %}<a class="boton sec" href="{% url 'certificado_emitir' estudiante.pk %}">Certificado de estudio</a>
+  <a class="boton sec" href="{% url 'admin:academico_estudiante_change' estudiante.pk %}">Editar datos y foto</a>{% endif %}
+</div>
+
+<h2>Dimensiones, docentes y valoraciones</h2>
+<div class="tabla-envoltura"><table class="notas">
+  <thead><tr><th>Dimensión</th><th>Docente</th>{% for p in periodos %}<th title="{{ p.nombre }}">P{{ p.numero }}</th>{% endfor %}<th>Promedio</th></tr></thead>
+  <tbody>{% for f in filas %}<tr><td>{{ f.asignacion.materia }}</td><td class="obs">{{ f.asignacion.docente }}</td>
+    {% for c in f.valores %}<td>{% if c %}{{ c.valor|floatformat:"-2" }} <span class="mini">{{ c.letra }}</span>{% else %}–{% endif %}</td>{% endfor %}
+    <td class="valor">{{ f.promedio|floatformat:"-2"|default:"–" }}</td></tr>
+  {% empty %}<tr><td colspan="6">El curso aún no tiene dimensiones asignadas.</td></tr>{% endfor %}</tbody>
+</table></div>
+
+<h2>Asistencia del año</h2>
+<div class="resumen-asist">
+  <div class="dato f"><b>{{ asistencia.AUSENTE }}</b>Faltas</div>
+  <div class="dato e"><b>{{ asistencia.EXCUSA }}</b>Excusas</div>
+  <div class="dato r"><b>{{ asistencia.RETARDO }}</b>Llegadas tarde</div>
+</div>
+
+{% if pagos %}
+<h2>Pensiones {{ curso.anio }}</h2>
+<div class="meses">{% for m in pagos.meses %}<div class="mes {{ m.estado }}">{{ m.nombre }}<small>{% if m.estado == "pagado" %}Pagado{% elif m.estado == "debe" %}Pendiente{% elif m.estado == "exento" %}Exento{% else %}Por llegar{% endif %}</small></div>{% endfor %}</div>
+{% endif %}
+
+{% if vinculos %}
+<h2>Acudientes</h2>
+<div class="lista" style="padding:.4rem 0">{% for v in vinculos %}<div class="fila-asist"><span>{{ v.acudiente }} · {{ v.get_parentesco_display }}{% if v.es_principal %} (principal){% endif %}</span><span class="ayuda">{{ v.acudiente.telefono }} {{ v.acudiente.email }}</span></div>{% endfor %}</div>
+{% endif %}
+
+<h2 id="observador">Observador</h2>
+<details class="bloque" {% if form.errors %}open{% endif %}><summary class="bloque-cab" style="cursor:pointer"><h3>+ Registrar observación</h3></summary>
+  <form method="post" class="bloque-cuerpo">{% csrf_token %}<input type="hidden" name="accion" value="observacion">
+    {{ form.non_field_errors }}
+    <div class="filtros" style="background:#fff;border:0;padding:0"><div class="campo">{{ form.fecha.label_tag }}{{ form.fecha }}</div><div class="campo">{{ form.tipo.label_tag }}{{ form.tipo }}</div></div>
+    <div class="campo">{{ form.descripcion.label_tag }}{{ form.descripcion }}{{ form.descripcion.errors }}</div>
+    <div class="campo">{{ form.compromisos.label_tag }}{{ form.compromisos }}</div>
+    <div class="campo"><label>{{ form.visible_acudiente }} Visible para el acudiente</label></div>
+    <button class="boton" type="submit">Guardar observación</button>
+  </form>
+</details>
+{% for o in observaciones %}
+<article class="obs-card t-{{ o.tipo }}">
+  <div class="obs-cab"><span class="obs-tipo">{{ o.get_tipo_display }}</span><span>{{ o.fecha|date:"j/m/Y" }} · {{ o.registrada_por|default:"" }}{% if not o.visible_acudiente %} · interna{% endif %}</span></div>
+  <p>{{ o.descripcion }}</p>
+  {% if o.compromisos %}<div class="compromiso"><strong>Compromisos:</strong> {{ o.compromisos }}</div>{% endif %}
+  {% if o.enterado_en %}<div class="enterado">{% icono "check" %} La familia está enterada ({{ o.enterado_en|date:"j/m/Y" }})</div>{% endif %}
+</article>
+{% empty %}<div class="vacio">Sin observaciones registradas.</div>{% endfor %}
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ estudiante.nombres }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'inicio' %}">← Mis estudiantes</a></nav>
+<section class="perfil">
+  {% include "partials/avatar.html" with e=estudiante size="lg" %}
+  <div>
+    <h1>{{ estudiante.nombre_completo }}</h1>
+    <p>{% if matricula %}{{ matricula.curso.nombre }} · {{ matricula.curso.anio }}{% else %}Sin matrícula activa este año{% endif %}</p>
+    <p>Tu relación: {{ vinculo.get_parentesco_display }}</p>
+  </div>
+</section>
+
+<div class="mosaicos">
+  {% for m in modulos %}
+  <a class="mosaico mod-{{ m.modulo.clave }}" href="{{ m.url }}">
+    <span class="mosaico-icono">{% icono m.modulo.icono %}</span>
+    <strong>{{ m.modulo.titulo }}</strong>
+    <small>{{ m.modulo.descripcion }}</small>
+    {% if m.insignia %}<span class="insignia">{{ m.insignia }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

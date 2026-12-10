@@ -1,0 +1,6 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+<div class="lista">{% for c in certificados %}
+  <a class="hilo-item" href="{% url 'certificado' c.pk %}" target="_blank"><div class="texto"><strong>Certificado N° {{ c.numero }} · {{ c.get_tipo_display }}</strong><small>Emitido el {{ c.fecha|date:"j/m/Y" }}</small></div><span class="progreso">Ver e imprimir</span></a>
+{% empty %}<div class="vacio"><strong>No hay certificados emitidos.</strong><br>Si necesitas uno, solicítalo en la secretaría o escríbele al colegio.</div>{% endfor %}</div>
+{% endblock %}

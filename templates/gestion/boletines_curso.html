@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Boletines · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}?anio={{ curso.anio_id }}">Boletines {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-boletines">
+  <span class="cab-icono">{% icono "file-text" %}</span>
+  <div class="cab-texto"><h1>{{ curso.nombre }}</h1><p>{% if curso.grado %}{{ curso.grado }} · {% endif %}{{ curso.get_jornada_display }} · {{ curso.anio }}</p></div>
+</header>
+{% if not periodos %}
+<div class="vacio"><strong>Este año no tiene periodos.</strong><br>La secretaría debe crearlos en «Cursos y periodos».</div>
+{% else %}
+<nav class="pestanas" aria-label="Periodos">{% for p in periodos %}<a href="?periodo={{ p.pk }}" {% if p == periodo %}aria-current="page"{% endif %}>{{ p.nombre }}{% if p.cerrado %} 🔒{% endif %}</a>{% endfor %}</nav>
+<div class="resumen-flujo">
+  <span class="estado-chip BORRADOR">{{ conteo.BORRADOR }} en diligenciamiento</span>
+  <span class="estado-chip DEVUELTO">{{ conteo.DEVUELTO }} devueltos</span>
+  <span class="estado-chip ENVIADO">{{ conteo.ENVIADO }} por aprobar</span>
+  <span class="estado-chip APROBADO">{{ conteo.APROBADO }} aprobados (los ven las familias)</span>
+</div>
+{% if sin_firma and puede_firmar %}<div class="aviso"><strong>Aún no has subido tu firma.</strong> <a href="{% url 'g_mi_firma' %}">Súbela aquí</a> para que salga sola en los boletines.</div>{% endif %}
+<div class="barra-acciones">
+  {% if puede_firmar %}<form method="post">{% csrf_token %}<input type="hidden" name="periodo" value="{{ periodo.pk }}"><button class="boton" name="accion" value="enviar_todos" type="submit" onclick="return confirm('¿Firmar y enviar a aprobación todos los boletines completos?')">Firmar y enviar los completos</button></form>{% endif %}
+  {% if puede_aprobar and conteo.ENVIADO %}<form method="post">{% csrf_token %}<input type="hidden" name="periodo" value="{{ periodo.pk }}"><button class="boton rojo" name="accion" value="aprobar_todos" type="submit" onclick="return confirm('¿Aprobar, firmar y publicar los {{ conteo.ENVIADO }} boletines enviados?')">Aprobar y firmar {{ conteo.ENVIADO }}</button></form>{% endif %}
+  <a class="boton sec" href="{% url 'g_logros' curso.pk %}?periodo={{ periodo.pk }}">Logros del año</a>
+  <a class="boton sec" href="{% url 'g_imprimir_boletines' curso.pk %}?periodo={{ periodo.pk }}" target="_blank">{% icono "printer" %} Imprimir boletines del curso</a>
+</div>
+{% if not hay_logros %}<div class="aviso"><strong>Este curso aún no tiene logros.</strong> Créalos (o cópialos de otro curso) en «Logros del año», o califica cada dimensión con un valor directo.</div>{% endif %}
+{% if periodo.cerrado %}<div class="aviso"><strong>Periodo cerrado.</strong> Solo la administración puede hacer cambios.</div>{% endif %}
+<p class="ayuda">Tus dimensiones en este curso: {% for m in materias %}{{ m }}{% if not forloop.last %}, {% endif %}{% empty %}ninguna{% endfor %}. Entra a cada niño para calificar todas a la vez.</p>
+<div class="lista">
+  {% for f in filas %}
+  <a class="fila-est" href="{% url 'g_calificar_estudiante' curso.pk f.matricula.pk %}?periodo={{ periodo.pk }}">
+    {% include "partials/avatar.html" with e=f.matricula.estudiante size="sm" %}
+    <div class="nombre">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}</div>
+    <span class="progreso{% if f.total and f.hechas >= f.total %} listo{% endif %}">{{ f.hechas }} de {{ f.total }} dimensiones</span>
+    <span class="estado-chip {{ f.informe.estado }}">{{ f.informe.get_estado_display }}</span>
+  </a>
+  {% empty %}
+  <div class="fila-est">Este curso no tiene estudiantes matriculados.</div>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

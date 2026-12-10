@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block titulo %}Nuevo mensaje{% endblock %}
+{% block contenido %}
+{% include "mensajes/_cab.html" with sub="Nuevo" titulo="Nuevo mensaje" %}
+<form method="get" class="filtros">
+  <div class="campo"><label for="curso">¿A qué curso?</label>
+    <select name="curso" id="curso" onchange="this.form.submit()"><option value="">Elige…</option>
+      {% if es_admin %}<option value="todos" {% if todos %}selected{% endif %}>Todos los cursos</option>{% endif %}
+      {% for c in cursos %}<option value="{{ c.pk }}" {% if c == curso %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select></div>
+  <noscript><button class="boton sec" type="submit">Elegir</button></noscript>
+</form>
+{% if curso or todos %}
+<form method="post">{% csrf_token %}<input type="hidden" name="curso" value="{% if todos %}todos{% else %}{{ curso.pk }}{% endif %}">
+  {% if curso %}
+  <fieldset class="bloque" style="padding:1rem 1.1rem"><legend class="etiqueta">Destinatarios</legend>
+    <label class="opcion"><input type="radio" name="alcance" value="todo" {% if alcance != "algunos" %}checked{% endif %}> Todo el curso ({{ matriculas|length }} familias)</label>
+    <label class="opcion"><input type="radio" name="alcance" value="algunos" {% if alcance == "algunos" %}checked{% endif %}> Solo algunas familias</label>
+    <div class="checks" style="margin-top:.6rem">{% for m in matriculas %}<label><input type="checkbox" name="estudiantes" value="{{ m.pk }}" {% if m.pk|stringformat:"s" in elegidos %}checked{% endif %}> {{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}</label>{% endfor %}</div>
+  </fieldset>
+  {% else %}<p class="ayuda">Se enviará a las familias de todos los cursos del año vigente.</p>{% endif %}
+  <div class="campo">{{ form.asunto.label_tag }}{{ form.asunto }}{{ form.asunto.errors }}</div>
+  <div class="campo">{{ form.cuerpo.label_tag }}{{ form.cuerpo }}{{ form.cuerpo.errors }}</div>
+  <p class="ayuda">Cada familia recibe el mensaje en una conversación privada contigo: lo que responda no lo ven las demás.</p>
+  <button class="boton rojo" type="submit">Enviar</button>
+</form>
+<script>
+document.querySelectorAll('input[name="estudiantes"]').forEach(function (c) {
+  c.addEventListener("change", function () { if (c.checked) document.querySelector('input[name="alcance"][value="algunos"]').checked = true; });
+});
+</script>
+{% endif %}
+{% endblock %}

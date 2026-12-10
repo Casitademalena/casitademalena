@@ -1,0 +1,39 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Documentos del colegio{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% if user.es_acudiente %}{% url 'inicio' %}{% else %}{% url 'panel' %}{% endif %}">← {% if user.es_acudiente %}Mis estudiantes{% else %}Panel{% endif %}</a><span>›</span><span>Documentos</span></nav>
+<header class="cab-modulo mod-documentos"><span class="cab-icono">{% icono "folder" %}</span><div class="cab-texto"><h1>Documentos del colegio</h1><p>{{ modulo.descripcion }}</p></div></header>
+{% if form %}
+<details class="bloque" {% if form.errors %}open{% endif %}><summary class="bloque-cab" style="cursor:pointer"><h3>+ Subir documento</h3></summary>
+  <form method="post" enctype="multipart/form-data" class="bloque-cuerpo">{% csrf_token %}<input type="hidden" name="accion" value="subir">
+    <div class="campo">{{ form.titulo.label_tag }}{{ form.titulo }}{{ form.titulo.errors }}</div>
+    <div class="filtros" style="background:#fff;border:0;padding:0">
+      <div class="campo">{{ form.categoria.label_tag }}{{ form.categoria }}</div>
+      <div class="campo">{{ form.publico.label_tag }}{{ form.publico }}</div>
+      <div class="campo">{{ form.curso.label_tag }}{{ form.curso }}</div>
+    </div>
+    <div class="campo">{{ form.descripcion.label_tag }}{{ form.descripcion }}</div>
+    <div class="campo">{{ form.archivo.label_tag }}{{ form.archivo }}<div class="ayuda">{{ form.archivo.help_text }}</div>{{ form.archivo.errors }}</div>
+    <div class="campo"><label>{{ form.publicado }} Publicar de inmediato</label></div>
+    <button class="boton" type="submit">Subir</button>
+  </form>
+</details>
+{% endif %}
+{% for categoria, docs in grupos %}
+<h2>{{ categoria }}</h2>
+<div class="lista mod-documentos">
+  {% for d in docs %}
+  <div class="doc{% if not d.publicado %} oculto{% endif %}">
+    <span class="ext">{{ d.extension }}</span>
+    <div class="texto"><a href="{% url 'documento' d.pk %}" target="_blank" rel="noopener"><strong>{{ d.titulo }}</strong></a>
+      <small>{{ d.fecha|date:"j/m/Y" }} · {{ d.tamano|filesizeformat }}{% if d.curso %} · {{ d.curso.nombre }}{% endif %}{% if es_admin %} · {{ d.get_publico_display }}{% if not d.publicado %} · oculto{% endif %}{% endif %}</small>
+      {% if d.descripcion %}<small>{{ d.descripcion }}</small>{% endif %}</div>
+    <a class="boton sec" href="{% url 'documento' d.pk %}?descargar=1">Descargar</a>
+    {% if es_admin %}<form method="post" action="{% url 'documento_cambiar' d.pk %}" class="acciones">{% csrf_token %}
+      <button class="boton sec" type="submit" name="accion" value="publicar">{% if d.publicado %}Ocultar{% else %}Publicar{% endif %}</button>
+      <button class="boton peligro" type="submit" name="accion" value="borrar" onclick="return confirm('¿Eliminar este documento?')">Eliminar</button></form>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+{% empty %}<div class="vacio">Todavía no hay documentos publicados.</div>{% endfor %}
+{% endblock %}

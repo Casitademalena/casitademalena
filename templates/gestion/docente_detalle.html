@@ -1,0 +1,26 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ docente }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_docentes' %}?anio={{ anio.pk }}">Docentes</a><span>›</span><span>{{ docente }}</span></nav>
+<header class="cab-modulo mod-docentes">
+  <span class="cab-icono">{% icono "users" %}</span>
+  <div class="cab-texto"><h1>{{ docente.get_full_name|default:docente.username }}</h1><p>Marca las dimensiones que dicta en cada curso de {{ anio.nombre }}</p></div>
+</header>
+{% include "partials/anios.html" %}
+{% if not filas %}<div class="vacio">No hay cursos creados en este año.</div>{% else %}
+<form method="post">{% csrf_token %}<input type="hidden" name="anio" value="{{ anio.pk }}">
+  {% for f in filas %}
+  <section class="bloque">
+    <div class="bloque-cab"><h3>{{ f.curso.nombre }}</h3><label class="mini"><input type="checkbox" name="director" value="{{ f.curso.pk }}" {% if f.dirige %}checked{% endif %}> Director(a) de grupo{% if f.curso.director and not f.dirige %} (hoy: {{ f.curso.director }}){% endif %}</label></div>
+    <div class="bloque-cuerpo checks">
+      {% for c in f.celdas %}
+      <label><input type="checkbox" name="asig" value="{{ c.clave }}" {% if c.mio %}checked{% endif %}> {{ c.materia }}{% if c.otro %}<span class="etiqueta-otro">(hoy: {{ c.otro }})</span>{% endif %}</label>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <p class="ayuda">Cada dimensión tiene un solo docente por curso. Si marcas una que hoy dicta otra persona, pasa a {{ docente.first_name|default:docente.username }}.</p>
+  <div class="barra-fija"><button class="boton rojo" type="submit">Guardar asignaciones</button></div>
+</form>
+{% endif %}
+{% endblock %}

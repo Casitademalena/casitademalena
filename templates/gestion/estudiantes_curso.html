@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_estudiantes' %}?anio={{ curso.anio_id }}">Estudiantes {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-estudiantes">
+  <span class="cab-icono">{% icono "users" %}</span>
+  <div class="cab-texto"><h1>{{ curso.nombre }}</h1><p>{{ curso.get_jornada_display }} · Director(a): {{ curso.director|default:"por asignar" }}</p></div>
+</header>
+<h2>Dimensiones y docentes del curso</h2>
+<div class="lista" style="padding:.4rem 0">
+  {% for a in asignaciones %}<div class="fila-asist"><span>{{ a.materia }}</span><span class="ayuda">{{ a.docente }}</span></div>
+  {% empty %}<div class="fila-asist">Aún no hay dimensiones asignadas a este curso.</div>{% endfor %}
+</div>
+<h2>Niños ({{ matriculas|length }})</h2>
+<div class="lista">
+  {% for m in matriculas %}
+  <a class="fila-est" href="{% url 'g_ficha' m.estudiante.pk %}">
+    {% include "partials/avatar.html" with e=m.estudiante size="sm" %}
+    <div class="nombre">{{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}{% if m.estado != "ACTIVA" %} <span class="mini">· {{ m.get_estado_display }}</span>{% endif %}</div>
+    {% if m.observaciones_n %}<span class="progreso">{{ m.observaciones_n }} observaci{{ m.observaciones_n|pluralize:"ón,ones" }}</span>{% endif %}
+  </a>
+  {% empty %}<div class="fila-est">Este curso no tiene estudiantes matriculados.</div>{% endfor %}
+</div>
+{% endblock %}

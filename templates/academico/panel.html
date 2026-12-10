@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Panel{% endblock %}
+{% block contenido %}
+<h1>Hola, {{ user.first_name|default:user.username }} 👋</h1>
+<p class="sub">{% if user.es_administrativo %}Panel de administración.{% else %}Panel docente.{% endif %} Elige lo que quieres hacer.</p>
+{% for s in secciones %}
+<div class="seccion-titulo"><h2>{{ s.titulo }}</h2></div>
+<div class="mosaicos">
+  {% for t in s.tiles %}
+  <a class="mosaico mod-{{ t.clave }}" href="{{ t.url }}">
+    <span class="mosaico-icono">{% icono t.icono %}</span>
+    <strong>{{ t.titulo }}</strong>
+    <small>{{ t.descripcion }}</small>
+    {% if t.insignia %}<span class="insignia">{{ t.insignia }}</span>{% endif %}
+  </a>
+  {% endfor %}
+</div>
+{% endfor %}
+{% endblock %}

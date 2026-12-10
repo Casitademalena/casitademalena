@@ -1,0 +1,25 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+{% if matricula %}
+<div class="resumen-asist">
+  <div class="dato f"><b>{{ conteo.ausente }}</b>Inasistencias</div>
+  <div class="dato e"><b>{{ conteo.excusa }}</b>Excusas</div>
+  <div class="dato r"><b>{{ conteo.retardo }}</b>Llegadas tarde</div>
+</div>
+{% if registros %}
+<div class="lista">
+  {% for r in registros %}
+  <div class="fila-asist">
+    <div><strong>{{ r.fecha|date:"l j \d\e F"|lower }}</strong>{% if r.observacion %}<br><span class="obs">{{ r.observacion }}</span>{% endif %}</div>
+    <span class="nivel {% if r.estado == 'AUSENTE' %}Bajo{% elif r.estado == 'EXCUSA' %}Superior{% else %}Alto{% endif %}">{{ r.get_estado_display }}</span>
+  </div>
+  {% endfor %}
+</div>
+{% else %}
+<div class="vacio"><strong>¡Sin novedades!</strong><br>No hay inasistencias ni llegadas tarde registradas este año.</div>
+{% endif %}
+<p class="ayuda" style="margin-top:1rem">Si una inasistencia tiene justificación, comunícate con el colegio para que la registren como excusa.</p>
+{% else %}
+<div class="vacio">Este estudiante no tiene matrícula activa este año.</div>
+{% endif %}
+{% endblock %}

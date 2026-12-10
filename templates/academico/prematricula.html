@@ -1,0 +1,51 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+{% if existente %}
+<div class="estado-caja {{ existente.estado }}">
+  <h2>Estado: {{ existente.get_estado_display }}</h2>
+  <p style="margin:.2rem 0">
+    {{ existente.get_decision_display }}{% if existente.grado %} · Grado solicitado: <strong>{{ existente.grado }}</strong>{% endif %}
+    · Año {{ existente.anio }}
+  </p>
+  <p class="ayuda" style="margin:.2rem 0">Enviada el {{ existente.fecha|date:"j/m/Y" }}</p>
+  {% if existente.respuesta %}<p style="margin:.6rem 0 0"><strong>Mensaje del colegio:</strong> {{ existente.respuesta }}</p>{% endif %}
+  {% if existente.estado == 'APROBADA' and existente.curso_asignado %}<p style="margin:.4rem 0 0">Curso asignado: <strong>{{ existente.curso_asignado.nombre }}</strong></p>{% endif %}
+</div>
+{% endif %}
+
+{% if not es_principal %}
+  <div class="vacio">Solo el <strong>acudiente principal</strong> puede hacer la prematrícula. Si crees que es un error, comunícate con la secretaría.</div>
+{% elif not anio and not existente %}
+  <div class="vacio"><strong>La prematrícula aún no está abierta.</strong><br>Cuando el colegio la abra, aquí podrás confirmar la continuidad de {{ estudiante.nombres }} para el próximo año.</div>
+{% elif puede_editar %}
+  <h2 style="margin-top:0">{% if existente %}Cambiar mi respuesta{% else %}Prematrícula {{ anio.nombre }}{% endif %}</h2>
+  <form method="post">{% csrf_token %}
+    <div class="campo">
+      <span class="etiqueta">{{ form.decision.label }}</span>
+      {% for r in form.decision %}<label class="opcion">{{ r.tag }}<span>{{ r.choice_label }}</span></label>{% endfor %}
+      {{ form.decision.errors }}
+    </div>
+    <div class="campo" id="bloque-grado">
+      <label for="{{ form.grado.id_for_label }}">{{ form.grado.label }}</label>
+      {{ form.grado }}
+      {% if form.grado.errors %}<p class="errores">{{ form.grado.errors.0 }}</p>{% endif %}
+      <p class="ayuda">Te sugerimos el grado siguiente. El colegio confirmará el definitivo.</p>
+    </div>
+    <div class="campo"><label for="{{ form.comentarios.id_for_label }}">{{ form.comentarios.label }}</label>{{ form.comentarios }}</div>
+    <div class="acciones">
+      <button class="boton" type="submit" name="accion" value="enviar">{% if existente %}Guardar cambios{% else %}Enviar prematrícula{% endif %}</button>
+      {% if existente %}<button class="boton peligro" type="submit" name="accion" value="cancelar" onclick="return confirm('¿Cancelar la solicitud?')">Cancelar solicitud</button>{% endif %}
+    </div>
+  </form>
+  <script>
+  (function () {
+    var bloque = document.getElementById('bloque-grado');
+    function f() { var v = document.querySelector('input[name=decision]:checked'); bloque.hidden = !(v && v.value === 'CONTINUA'); }
+    document.querySelectorAll('input[name=decision]').forEach(function (x) { x.addEventListener('change', f); });
+    f();
+  })();
+  </script>
+{% elif existente %}
+  <p class="ayuda">Tu solicitud ya fue revisada y no se puede modificar. Si necesitas un cambio, comunícate con la secretaría.</p>
+{% endif %}
+{% endblock %}

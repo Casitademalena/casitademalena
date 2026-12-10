@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Copiar al año siguiente{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}">Boletines</a><span>›</span><span>Copiar a otro año</span></nav>
+<header class="cab-modulo mod-boletines"><span class="cab-icono">{% icono "layers" %}</span><div class="cab-texto"><h1>Copiar al año siguiente</h1><p>Cursos, dimensiones de cada curso (con su docente) y logros</p></div></header>
+{% if anios|length < 2 %}
+<div class="vacio"><strong>Primero crea el año de destino</strong> en <a href="{% url 'admin:academico_aniolectivo_add' %}">Años lectivos</a> (se crean solos sus 4 periodos).</div>
+{% else %}
+<form method="post" class="bloque" style="padding:1.1rem">{% csrf_token %}
+  <div class="filtros" style="background:#fff;border:0;padding:0">
+    <div class="campo"><label for="origen">Copiar desde</label><select name="origen" id="origen">{% for a in anios %}<option value="{{ a.pk }}" {% if a == origen %}selected{% endif %}>{{ a.nombre }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="destino">Hacia</label><select name="destino" id="destino">{% for a in anios %}{% if a != origen %}<option value="{{ a.pk }}">{{ a.nombre }}</option>{% endif %}{% endfor %}</select></div>
+  </div>
+  <ul class="ayuda">
+    <li>Los cursos se emparejan por nombre (Transición A → Transición A). Si no existe en el año de destino, se crea.</li>
+    <li>Nada se sobrescribe: si un curso del nuevo año ya tiene logros en una dimensión, esa dimensión se deja como está.</li>
+    <li>No se copian estudiantes ni notas. Revisa después los docentes asignados en «Docentes».</li>
+  </ul>
+  <button class="boton rojo" type="submit">Copiar</button>
+</form>
+{% endif %}
+{% endblock %}

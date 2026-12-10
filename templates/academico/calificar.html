@@ -1,0 +1,54 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Calificar un curso{% endblock %}
+{% block contenido %}
+{% include "partials/cab_staff.html" %}
+{% include "partials/anios.html" %}
+
+{% if not asignaciones %}
+<div class="vacio"><strong>No tienes cursos asignados en {{ anio.nombre|default:"este año" }}.</strong><br>Pide a la secretaría que te asigne tus materias y cursos.</div>
+{% elif not periodos %}
+<div class="vacio">{% if anio.activo %}<strong>No hay periodos abiertos.</strong><br>Cuando la secretaría abra un periodo podrás calificar.{% else %}<strong>Los periodos de {{ anio.nombre }} ya están cerrados.</strong><br>Solo la administración puede corregir notas de años anteriores.{% endif %}</div>
+{% else %}
+<form method="get" class="filtros"><input type="hidden" name="anio" value="{{ anio.pk }}">
+  <div class="campo"><label for="asignacion">Curso y materia</label>
+    <select name="asignacion" id="asignacion" required>
+      <option value="">Elige…</option>
+      {% for a in asignaciones %}<option value="{{ a.pk }}" {% if a == asignacion %}selected{% endif %}>{{ a.curso.nombre }} — {{ a.materia }}</option>{% endfor %}
+    </select></div>
+  <div class="campo"><label for="periodo">Periodo</label>
+    <select name="periodo" id="periodo">{% for p in periodos %}<option value="{{ p.pk }}" {% if p == periodo %}selected{% endif %}>{{ p.nombre }}</option>{% endfor %}</select></div>
+  <button class="boton sec" type="submit">Cargar estudiantes</button>
+</form>
+
+{% if asignacion %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="anio" value="{{ anio.pk }}">
+  <input type="hidden" name="asignacion" value="{{ asignacion.pk }}">
+  <input type="hidden" name="periodo" value="{{ periodo.pk }}">
+  <div class="filtros" style="background:#fff;border-color:var(--linea)">
+    <div class="campo"><label for="tipo">¿Qué vas a calificar?</label>
+      <select name="tipo" id="tipo">{% for v, l in tipos %}<option value="{{ v }}" {% if v == tipo %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></div>
+    <div class="campo"><label for="titulo">Descripción corta</label><input type="text" name="titulo" id="titulo" maxlength="120" value="{{ titulo }}" placeholder="Ej: Taller de fracciones"></div>
+    <div class="campo"><label for="fecha">Fecha</label><input type="date" name="fecha" id="fecha" value="{{ fecha }}"></div>
+  </div>
+  <p class="ayuda">Escribe la valoración de cada estudiante (de 0 a 100). Deja en blanco a quienes no presentaron: no se guardará nada para ellos.</p>
+  <div class="lista">
+    {% for f in filas %}
+    <div class="fila-est">
+      {% include "partials/avatar.html" with e=f.matricula.estudiante size="sm" %}
+      <div class="nombre">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}
+        {% if f.error %}<div class="errores">{{ f.error }}</div>{% endif %}</div>
+      <input class="input-nota{% if f.error %} malo{% endif %}" type="text" inputmode="decimal" autocomplete="off" name="v_{{ f.matricula.pk }}" value="{{ f.valor }}" placeholder="—" aria-label="Nota de {{ f.matricula.estudiante.nombres }}">
+      <details class="nota-extra"><summary>Comentario</summary><input type="text" name="c_{{ f.matricula.pk }}" maxlength="250" value="{{ f.comentario }}"></details>
+    </div>
+    {% empty %}
+    <div class="fila-est">Este curso no tiene estudiantes con matrícula activa.</div>
+    {% endfor %}
+  </div>
+  {% if filas %}
+  <div class="barra-fija"><button class="boton rojo" type="submit">Guardar notas</button><span class="ayuda">{{ asignacion.curso.nombre }} · {{ asignacion.materia }} · {{ periodo.nombre }}</span></div>
+  {% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

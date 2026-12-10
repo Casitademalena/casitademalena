@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block titulo %}Mis estudiantes{% endblock %}
+{% block contenido %}
+<h1>Hola, {{ user.first_name|default:user.username }} 👋</h1>
+<p class="sub">{% if hijos %}Elige un estudiante para ver sus notas, tareas, asistencia y más.{% endif %}</p>
+
+{% if avisos %}
+<div class="aviso">
+  <strong>Prematrícula {{ anio_pre.nombre }} abierta.</strong>
+  Aún falta confirmar la continuidad de:
+  {% for h in avisos %}<a href="{% url 'prematricula' h.estudiante.pk %}">{{ h.estudiante.nombres }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.
+</div>
+{% endif %}
+
+{% for a in avisos_pago %}
+<div class="aviso">
+  <strong>Recordatorio de pago de pensión.</strong>
+  {{ a.estudiante.nombres }} tiene pendiente: {{ a.meses|join:", " }}.
+  <a href="{% url 'pagos_estudiante' a.estudiante.pk %}">Ver detalle</a>
+</div>
+{% endfor %}
+
+{% if hijos %}
+<div class="barra-acciones">
+  <a class="boton sec" href="{% url 'mensajes' %}">Mensajes{% if sin_leer %} · {{ sin_leer }} sin leer{% endif %}</a>
+  <a class="boton sec" href="{% url 'documentos' %}">Documentos del colegio</a>
+</div>
+{% endif %}
+
+{% for h in hijos %}
+<section class="hijo">
+  {% include "partials/avatar.html" with e=h.estudiante size="md" %}
+  <div class="hijo-datos">
+    <h2>{{ h.estudiante.nombre_completo }}</h2>
+    <p>{% if h.matricula %}{{ h.matricula.curso.nombre }} · {{ h.matricula.curso.anio }}{% else %}Sin matrícula activa este año{% endif %}</p>
+  </div>
+  <div class="acciones"><a class="boton" href="{% url 'estudiante' h.estudiante.pk %}">Entrar</a></div>
+</section>
+{% empty %}
+<div class="vacio">
+  <strong>Tu cuenta aún no tiene estudiantes asignados.</strong><br>
+  El colegio está verificando tu información. Cuando termine, verás aquí a tus hijos. Si ya pasaron varios días, comunícate con la secretaría académica.
+</div>
+{% endfor %}
+{% endblock %}

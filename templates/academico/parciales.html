@@ -1,0 +1,28 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+{% if periodos %}
+  <nav class="pestanas" aria-label="Periodos">
+    {% for p in periodos %}<a href="?periodo={{ p.pk }}" {% if p == periodo %}aria-current="page"{% endif %}>{{ p.nombre }}</a>{% endfor %}
+  </nav>
+  {% for g in grupos %}
+  <section class="materia-card">
+    <div class="materia-cab">
+      <h3>{{ g.materia }}</h3>
+      <span class="promedio">Promedio {{ g.promedio|floatformat:"-2" }}</span>
+    </div>
+    {% for n in g.items %}
+    <div class="parcial">
+      <div class="parcial-texto">
+        <span class="tipo">{{ n.get_tipo_display }}</span>{{ n.titulo|default:"" }}
+        <small>{{ n.fecha|date:"j \d\e F"|lower }}{% if n.observacion %} · {{ n.observacion }}{% endif %}</small>
+      </div>
+      <span class="nivel {{ n.desempeno }}">{{ n.desempeno }}</span>
+      <span class="parcial-nota">{{ n.valor|floatformat:"-2" }}</span>
+    </div>
+    {% endfor %}
+  </section>
+  {% endfor %}
+{% else %}
+  <div class="vacio"><strong>Aún no hay notas parciales.</strong><br>Aquí aparecerán los quices, talleres, trabajos y evaluaciones a medida que los docentes los califiquen.</div>
+{% endif %}
+{% endblock %}

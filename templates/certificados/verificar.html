@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}Verificar certificado{% endblock %}
+{% block contenido %}
+<div class="caja">
+{% if cert and not cert.anulado %}
+  <h1>Certificado auténtico ✓</h1>
+  <p><strong>{{ COLEGIO.nombre }}</strong> emitió este certificado.</p>
+  <dl class="dl-ficha"><dt>Número</dt><dd>{{ cert.numero }}</dd><dt>Estudiante</dt><dd>{{ iniciales }}</dd><dt>Tipo</dt><dd>{{ cert.get_tipo_display }}</dd><dt>Fecha</dt><dd>{{ cert.fecha|date:"j/m/Y" }}</dd></dl>
+{% elif cert %}
+  <h1>Certificado anulado</h1><p>El certificado N° {{ cert.numero }} fue anulado por el colegio y ya no es válido.</p>
+{% else %}
+  <h1>Código no encontrado</h1><p>Este código no corresponde a ningún certificado del colegio.</p>
+{% endif %}
+</div>
+{% endblock %}

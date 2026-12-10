@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Tomar asistencia{% endblock %}
+{% block contenido %}
+{% include "partials/cab_staff.html" %}
+{% if not cursos %}
+<div class="vacio"><strong>No tienes cursos asignados este año.</strong><br>Pide a la secretaría que te asigne tus cursos.</div>
+{% else %}
+<form method="get" class="filtros">
+  <div class="campo"><label for="curso">Curso</label>
+    <select name="curso" id="curso" required><option value="">Elige…</option>
+      {% for c in cursos %}<option value="{{ c.pk }}" {% if c == curso %}selected{% endif %}>{{ c.nombre }}</option>{% endfor %}</select></div>
+  <div class="campo"><label for="fecha">Fecha</label><input type="date" name="fecha" id="fecha" value="{{ fecha|date:'Y-m-d' }}" max="{{ hoy|date:'Y-m-d' }}"></div>
+  <button class="boton sec" type="submit">Ver lista</button>
+</form>
+
+{% if curso %}
+<form method="post">{% csrf_token %}
+  <input type="hidden" name="curso" value="{{ curso.pk }}"><input type="hidden" name="fecha" value="{{ fecha|date:'Y-m-d' }}">
+  <p class="ayuda">Todos aparecen como <strong>presentes</strong>. Cambia solo a quienes faltaron, tienen excusa o llegaron tarde.</p>
+  <div class="lista">
+    {% for f in filas %}
+    <div class="fila-est">
+      {% include "partials/avatar.html" with e=f.matricula.estudiante size="sm" %}
+      <div class="nombre">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}</div>
+      <div class="seg" role="radiogroup" aria-label="Asistencia de {{ f.matricula.estudiante.nombres }}">
+        <label class="p"><input type="radio" name="e_{{ f.matricula.pk }}" value="P" {% if not f.registro %}checked{% endif %}><span>Presente</span></label>
+        <label class="a"><input type="radio" name="e_{{ f.matricula.pk }}" value="AUSENTE" {% if f.registro.estado == "AUSENTE" %}checked{% endif %}><span>Falta</span></label>
+        <label class="e"><input type="radio" name="e_{{ f.matricula.pk }}" value="EXCUSA" {% if f.registro.estado == "EXCUSA" %}checked{% endif %}><span>Excusa</span></label>
+        <label class="r"><input type="radio" name="e_{{ f.matricula.pk }}" value="RETARDO" {% if f.registro.estado == "RETARDO" %}checked{% endif %}><span>Tarde</span></label>
+      </div>
+      <details class="nota-extra"><summary>Nota</summary><input type="text" name="n_{{ f.matricula.pk }}" maxlength="200" value="{{ f.registro.observacion }}"></details>
+    </div>
+    {% empty %}
+    <div class="fila-est">Este curso no tiene estudiantes con matrícula activa.</div>
+    {% endfor %}
+  </div>
+  {% if filas %}<div class="barra-fija"><button class="boton rojo" type="submit">Guardar asistencia</button><span class="ayuda">{{ curso.nombre }} · {{ fecha|date:"l j \d\e F"|lower }}</span></div>{% endif %}
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

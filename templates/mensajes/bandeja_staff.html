@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Mensajes{% endblock %}
+{% block contenido %}
+{% include "mensajes/_cab.html" %}
+<div class="barra-acciones"><a class="boton" href="{% url 'mensajes_nuevo' %}">+ Nuevo mensaje</a>{% if total_nuevos %}<span class="progreso" style="align-self:center">{{ total_nuevos }} conversación{{ total_nuevos|pluralize:"es" }} con respuestas nuevas</span>{% endif %}</div>
+<div class="lista">
+  {% for e in envios %}
+  <a class="hilo-item{% if e.nuevos %} nuevo{% endif %}" href="{% url 'mensajes_envio' e.pk %}">
+    <div class="texto"><strong>{{ e.asunto }}</strong><small>{% if e.curso %}Todo {{ e.curso.nombre }}{% else %}{{ e.destinatarios }} familia{{ e.destinatarios|pluralize }}{% endif %} · {{ e.fecha|date:"j/m/Y H:i" }} · {{ e.respuestas }} respuesta{{ e.respuestas|pluralize }}</small></div>
+  </a>
+  {% empty %}<div class="vacio">Aún no has enviado mensajes.</div>{% endfor %}
+{% include "partials/paginas.html" %}
+</div>
+{% endblock %}

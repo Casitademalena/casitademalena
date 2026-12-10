@@ -1,0 +1,20 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Tareas · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_tareas' %}?anio={{ curso.anio_id }}">Tareas {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-tareas"><span class="cab-icono">{% icono "calendar" %}</span><div class="cab-texto"><h1>Tareas de {{ curso.nombre }}</h1><p>Las familias las ven en un calendario</p></div></header>
+<details class="bloque" {% if form.errors or not proximas %}open{% endif %}><summary class="bloque-cab" style="cursor:pointer"><h3>+ Programar tarea o actividad</h3></summary>
+  <form method="post" class="bloque-cuerpo">{% csrf_token %}
+    <div class="filtros" style="background:#fff;border:0;padding:0">
+      <div class="campo">{{ form.materia.label_tag }}{{ form.materia }}{{ form.materia.errors }}</div>
+      <div class="campo">{{ form.fecha_entrega.label_tag }}{{ form.fecha_entrega }}{{ form.fecha_entrega.errors }}</div>
+    </div>
+    <div class="campo">{{ form.titulo.label_tag }}{{ form.titulo }}{{ form.titulo.errors }}</div>
+    <div class="campo">{{ form.descripcion.label_tag }}{{ form.descripcion }}</div>
+    <button class="boton" type="submit">Programar</button>
+  </form>
+</details>
+<h2>Próximas</h2>
+{% for t in proximas %}{% include "gestion/_tarea.html" %}{% empty %}<div class="vacio">No hay tareas próximas.</div>{% endfor %}
+{% if pasadas %}<h2>Anteriores</h2>{% for t in pasadas %}{% include "gestion/_tarea.html" %}{% endfor %}{% endif %}
+{% endblock %}

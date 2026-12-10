@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block titulo %}{{ envio.asunto }}{% endblock %}
+{% block contenido %}
+{% include "mensajes/_cab.html" with sub=envio.asunto titulo=envio.asunto %}
+<div class="burbuja mia"><small>Enviado el {{ envio.fecha|date:"j/m/Y H:i" }} a {% if envio.curso %}todo {{ envio.curso.nombre }}{% else %}{{ envio.destinatarios }} familia{{ envio.destinatarios|pluralize }}{% endif %}</small>{{ envio.cuerpo }}</div>
+<h2>Conversación con cada familia</h2>
+<div class="lista">
+  {% for h in hilos %}
+  <a class="hilo-item{% if h.nuevo %} nuevo{% endif %}" href="{% url 'mensajes_hilo' h.pk %}">
+    {% include "partials/avatar.html" with e=h.estudiante size="sm" %}
+    <div class="texto"><strong>{{ h.estudiante.apellidos }} {{ h.estudiante.nombres }}</strong><small>{% if h.n > 1 %}{{ h.n|add:"-1" }} respuesta{{ h.n|add:"-1"|pluralize }} · {{ h.ultimo|date:"j/m/Y H:i" }}{% else %}Sin respuesta{% endif %}</small></div>
+  </a>
+  {% endfor %}
+</div>
+{% endblock %}

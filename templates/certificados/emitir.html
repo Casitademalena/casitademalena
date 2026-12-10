@@ -1,0 +1,23 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Certificado · {{ estudiante.nombres }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'certificados' %}">Certificados</a><span>›</span><span>{{ estudiante.nombres }}</span></nav>
+<section class="perfil">{% include "partials/avatar.html" with e=estudiante size="md" %}<div><h1>{{ estudiante.nombre_completo }}</h1><p>{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }}</p></div></section>
+<form method="post">{% csrf_token %}
+  <fieldset class="bloque" style="padding:1rem 1.1rem"><legend class="etiqueta">¿Qué certifica?</legend>
+    <label class="opcion"><input type="radio" name="tipo" value="ACTIVO" {% if form.tipo.value == "ACTIVO" %}checked{% endif %} {% if not activa %}disabled{% endif %}>
+      <span><strong>Estudia actualmente</strong><br><span class="mini">{% if activa %}Matrícula activa en {{ activa.curso.nombre }} · {{ activa.curso.anio }}{% else %}No tiene matrícula activa en el año vigente{% endif %}</span></span></label>
+    <label class="opcion"><input type="radio" name="tipo" value="HISTORICO" {% if form.tipo.value == "HISTORICO" %}checked{% endif %}>
+      <span><strong>Estudió en el colegio</strong><br><span class="mini">Indica los años, grados y periodos cursados</span></span></label>
+  </fieldset>
+  <section class="bloque" id="bloque-hist"><div class="bloque-cab"><h3>Años y grados a certificar</h3><small>Solo para «Estudió en el colegio»</small></div>
+    <div class="bloque-cuerpo">
+    {% for m in matriculas %}
+      <div class="fila-asist"><label><input type="checkbox" name="matriculas" value="{{ m.pk }}" checked> <strong>{{ m.curso.anio }}</strong> · {{ m.curso.grado|default:m.curso.nombre }} ({{ m.get_estado_display }})</label>
+        <select name="hasta_{{ m.pk }}" style="width:auto"><option value="">{% if m.curso.anio.activo %}Periodos cerrados a la fecha{% else %}Año completo{% endif %}</option>{% for p in m.periodos_lista %}<option value="{{ p.pk }}">Hasta {{ p.nombre|lower }}</option>{% endfor %}</select></div>
+    {% empty %}<p>No tiene matrículas registradas.</p>{% endfor %}
+    </div></section>
+  <div class="campo">{{ form.dirigido_a.label_tag }}{{ form.dirigido_a }}</div>
+  <button class="boton rojo" type="submit">Generar certificado</button>
+</form>
+{% endblock %}

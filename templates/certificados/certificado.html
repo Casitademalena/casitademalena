@@ -1,0 +1,23 @@
+{% extends "impresion_base.html" %}{% load portal %}
+{% block titulo %}Certificado N° {{ cert.numero }}{% endblock %}
+{% block contenido %}
+<article class="certificado">
+  <header class="bol-cab">
+    {% if COLEGIO.tiene_logo %}<img class="bol-logo" src="{% logo_url COLEGIO %}" alt="">{% endif %}
+    <div class="bol-colegio"><strong>{{ COLEGIO.nombre }}</strong>{% if COLEGIO.lema %}<em>{{ COLEGIO.lema }}</em>{% endif %}
+      <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}</span>
+      {% if COLEGIO.resolucion %}<span>Aprobado por Resolución {{ COLEGIO.resolucion }}</span>{% endif %}</div>
+  </header>
+  <p style="text-align:right">Certificado N° {{ cert.numero }}</p>
+  {% if cert.anulado %}<p class="anulado">ANULADO</p>{% endif %}
+  <div class="cuerpo">
+    <p><strong>{{ cert.dirigido_a }}</strong></p>
+    <h1>LA RECTORÍA DE {{ COLEGIO.nombre|upper }}<br>CERTIFICA:</h1>
+    <p>{{ cert.texto }}</p>
+    <p>Se expide a solicitud del interesado en {{ COLEGIO.ciudad|default:"Floridablanca" }}, el {{ fecha_texto }}.</p>
+  </div>
+  <div class="bol-firmas"><div>{% if cert.emitido_por.tiene_firma %}<img class="bol-firma" src="{% firma_src cert.emitido_por %}" alt="">{% endif %}<span class="linea"></span>
+    {% if cert.emitido_por.tiene_firma %}{{ cert.emitido_por.get_full_name }}<br>{{ cert.emitido_por.cargo|default:"Rector(a)" }}{% else %}{{ COLEGIO.rector|default:"Rector(a)" }}<br>Rector(a){% endif %}</div></div>
+  <p class="bol-codigo">{% if COLEGIO.direccion %}{{ COLEGIO.direccion }} · {% endif %}{{ COLEGIO.telefono }}<br>Código de verificación: {{ cert.codigo }} · {{ verificar_url }}</p>
+</article>
+{% endblock %}

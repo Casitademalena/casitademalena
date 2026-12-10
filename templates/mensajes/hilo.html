@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}{{ hilo.asunto }}{% endblock %}
+{% block contenido %}
+{% if user.es_acudiente %}{% include "mensajes/_cab.html" with sub=hilo.asunto titulo=hilo.asunto desc="Tu respuesta le llega solo a "|add:hilo.remitente.get_full_name %}
+{% else %}{% include "mensajes/_cab.html" with sub=hilo.estudiante.nombres titulo=hilo.asunto desc="Conversación privada con la familia de "|add:hilo.estudiante.nombre_completo %}{% endif %}
+{% if not user.es_acudiente and hilo.envio %}<p class="mini"><a href="{% url 'mensajes_envio' hilo.envio_id %}">← Ver todas las familias de este envío</a></p>{% endif %}
+{% for m in mensajes_hilo %}
+<div class="burbuja{% if m.autor_id == user.pk %} mia{% endif %}"><small>{% if m.autor_id == user.pk %}Tú{% else %}{{ m.autor.get_full_name|default:m.autor.username }}{% endif %} · {{ m.fecha|date:"j/m/Y H:i" }}</small>{{ m.cuerpo }}</div>
+{% endfor %}
+<form method="post" style="margin-top:1.2rem">{% csrf_token %}
+  <div class="campo">{{ form.cuerpo.label_tag }}{{ form.cuerpo }}{{ form.cuerpo.errors }}</div>
+  <button class="boton" type="submit">{% if user.es_acudiente %}Responder a {{ hilo.remitente.first_name|default:hilo.remitente.username }}{% else %}Enviar{% endif %}</button>
+</form>
+{% endblock %}

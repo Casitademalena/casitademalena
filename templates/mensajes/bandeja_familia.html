@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Mensajes{% endblock %}
+{% block contenido %}
+{% include "mensajes/_cab.html" with desc="Mensajes del colegio. Tu respuesta le llega solo a quien te escribió." %}
+<div class="lista">
+  {% for h in hilos %}
+  <a class="hilo-item{% if h.nuevo %} nuevo{% endif %}" href="{% url 'mensajes_hilo' h.pk %}">
+    {% include "partials/avatar.html" with e=h.estudiante size="sm" %}
+    <div class="texto"><strong>{{ h.asunto }}</strong><small>De {{ h.remitente.get_full_name|default:h.remitente.username }} · sobre {{ h.estudiante.nombres }} · {{ h.ultimo|date:"j/m/Y H:i" }}</small></div>
+  </a>
+  {% empty %}<div class="vacio">Todavía no tienes mensajes.</div>{% endfor %}
+{% include "partials/paginas.html" %}
+</div>
+{% endblock %}

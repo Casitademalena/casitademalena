@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block titulo %}Verificar boletín{% endblock %}
+{% block contenido %}
+<div class="caja">
+{% if inf %}
+  <h1>Boletín auténtico ✓</h1>
+  <p>Este código corresponde a un boletín emitido por <strong>{{ COLEGIO.nombre }}</strong>.</p>
+  <dl class="dl-ficha"><dt>Estudiante</dt><dd>{{ iniciales }}</dd><dt>Curso</dt><dd>{{ inf.matricula.curso.nombre }} · {{ inf.matricula.curso.anio }}</dd><dt>Periodo</dt><dd>{{ inf.periodo.nombre }}</dd></dl>
+  <p class="ayuda">Por privacidad no se muestran las valoraciones.</p>
+{% else %}
+  <h1>Código no encontrado</h1><p>Este código no corresponde a ningún boletín del colegio.</p>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,31 @@
+{% load static portal %}<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>{% block titulo %}Portal{% endblock %} · {{ COLEGIO.nombre }}</title>
+  <link rel="stylesheet" href="{% static 'css/portal.css' %}">
+  <link rel="stylesheet" href="{% static 'css/impresion.css' %}">
+</head>
+<body>
+  <header class="barra">
+    <div class="barra-interior">
+      <a class="marca" href="{% if user.is_authenticated %}{% url 'inicio' %}{% else %}{% url 'login' %}{% endif %}">
+        {% if COLEGIO.tiene_logo %}<img class="marca-logo" src="{% logo_url COLEGIO %}" alt="">{% endif %}
+        <span class="marca-nombre">{{ COLEGIO.nombre }}</span>
+      </a>
+      {% if user.is_authenticated %}
+      <div class="sesion">
+        <span class="nombre-sesion">{{ user.get_full_name|default:user.username }}</span>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+      </div>
+      {% endif %}
+    </div>
+  </header>
+  <main>
+    {% if messages %}{% for m in messages %}<div class="mensaje {{ m.tags }}" role="status">{{ m }}</div>{% endfor %}{% endif %}
+    {% block contenido %}{% endblock %}
+  </main>
+</body>
+</html>

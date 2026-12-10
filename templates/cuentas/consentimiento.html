@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block titulo %}Autorización de datos{% endblock %}
+{% block contenido %}
+<h1>Autorización para el tratamiento de datos</h1>
+<p class="sub">Para ver la información de tu hijo o hija necesitamos tu autorización.</p>
+
+<div class="texto-legal" tabindex="0">
+  <p><strong>TEXTO DE EJEMPLO — debe ser reemplazado por la política oficial del colegio, revisada por un abogado.</strong></p>
+  <p>Como padre, madre o acudiente autorizo a {{ NOMBRE_COLEGIO|default:"el colegio" }} para recolectar, almacenar, usar y consultar los datos personales míos y del estudiante a mi cargo, incluidos sus datos académicos (matrícula y calificaciones), con la finalidad de gestionar el proceso educativo y comunicarme información escolar.</p>
+  <p>Conozco que son datos de un menor de edad, que su tratamiento debe respetar su interés superior y sus derechos fundamentales, y que puedo conocer, actualizar, rectificar y solicitar la supresión de los datos, o revocar esta autorización, conforme a la Ley 1581 de 2012 y su Decreto 1377 de 2013.</p>
+  <p>Solo las personas autorizadas por el colegio podrán acceder a esta información.</p>
+</div>
+
+<form method="post">{% csrf_token %}
+  {% if error %}<p class="errores" role="alert">Debes marcar la casilla para poder continuar.</p>{% endif %}
+  <p><label><input type="checkbox" name="acepto"> He leído y autorizo el tratamiento de datos (versión {{ version }})</label></p>
+  <button class="boton" type="submit">Aceptar y continuar</button>
+</form>
+{% endblock %}

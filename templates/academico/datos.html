@@ -1,0 +1,16 @@
+{% extends "academico/modulo_base.html" %}
+{% block modulo %}
+<dl class="datos" style="display:grid;grid-template-columns:max-content 1fr;gap:.6rem 1.5rem;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:1.2rem 1.4rem;margin:0">
+  <dt class="ayuda">Documento</dt><dd style="margin:0">{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }}</dd>
+  <dt class="ayuda">Fecha de nacimiento</dt><dd style="margin:0">{{ estudiante.fecha_nacimiento|date:"j \d\e F \d\e Y"|lower }}</dd>
+  {% if matricula %}
+  <dt class="ayuda">Curso</dt><dd style="margin:0">{{ matricula.curso.nombre }} · {{ matricula.curso.anio }}</dd>
+  <dt class="ayuda">Director de grupo</dt><dd style="margin:0">{{ matricula.curso.director|default:"Por asignar" }}</dd>
+  <dt class="ayuda">Matrícula</dt><dd style="margin:0">{{ matricula.get_estado_display }} desde el {{ matricula.fecha|date:"j/m/Y" }}</dd>
+  {% else %}
+  <dt class="ayuda">Matrícula</dt><dd style="margin:0">Sin matrícula activa este año</dd>
+  {% endif %}
+  <dt class="ayuda">Tu relación</dt><dd style="margin:0">{{ vinculo.get_parentesco_display }}</dd>
+</dl>
+<p class="ayuda" style="margin-top:1rem">Si algún dato está mal, comunícate con la secretaría académica para corregirlo.</p>
+{% endblock %}

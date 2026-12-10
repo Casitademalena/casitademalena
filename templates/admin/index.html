@@ -1,0 +1,8 @@
+{% extends "admin/index.html" %}
+{% block sidebar %}
+<div class="module" style="margin-bottom:1rem"><h2>Atajos</h2>
+  <p style="padding:8px 12px;margin:0"><a href="{% url 'panel' %}">← Volver al panel principal</a></p>
+  {% if user.is_superuser or user.rol == "ADMIN" %}<p style="padding:0 12px 8px;margin:0"><a href="{% url 'exportar' %}">Exportar a Excel</a></p>{% endif %}
+</div>
+{{ block.super }}
+{% endblock %}

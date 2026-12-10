@@ -1,0 +1,1 @@
+{% load portal %}<span class="avatar avatar-{{ size|default:'md' }}">{% if e.tiene_foto %}<img src="{% foto_url e %}" alt="Foto de {{ e.nombre_completo }}" loading="lazy">{% else %}<span aria-hidden="true">{{ e.iniciales }}</span>{% endif %}</span>
