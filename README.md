@@ -184,8 +184,34 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 119 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 122 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
+
+## Publicar en Railway
+
+El proyecto ya trae lo necesario: `gunicorn` (servidor), `whitenoise` (sirve el CSS), PostgreSQL con `DATABASE_URL`
+y el arranque en `start.sh` (collectstatic → migrate → crear_grupos → primer superusuario/demo → gunicorn).
+
+1. En Railway: *New Project → Deploy from GitHub repo* y elegir este repositorio. Agregar *Database → PostgreSQL*.
+2. En el servicio web → *Settings → Deploy → Custom Start Command*: `bash start.sh`.
+3. En *Variables* del servicio web:
+
+| Variable | Valor |
+|---|---|
+| `DATABASE_URL` | `${{Postgres.DATABASE_URL}}` (referencia a la base de Railway) |
+| `DJANGO_SECRET_KEY` | una clave larga y aleatoria (nunca la subas al repositorio) |
+| `DETRAS_DE_PROXY` | `1` |
+| `DJANGO_SUPERUSER_USERNAME` / `DJANGO_SUPERUSER_PASSWORD` / `DJANGO_SUPERUSER_EMAIL` | primer superusuario (no uses «admin») |
+| `CARGAR_DEMO` | `1` solo si se quiere la demo (se carga una vez) |
+
+4. *Settings → Networking → Generate Domain*. La dirección `*.up.railway.app` se acepta sola (Railway la entrega en
+   `RAILWAY_PUBLIC_DOMAIN`). Para un dominio propio, agrégalo en `DJANGO_ALLOWED_HOSTS` y `DJANGO_CSRF_TRUSTED_ORIGINS`
+   (con `https://`).
+5. Correo real (recuperar contraseña, avisos y recordatorios): `EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend`,
+   `EMAIL_HOST`, `EMAIL_PORT` (587), `EMAIL_HOST_USER`, `EMAIL_HOST_PASSWORD`, `DEFAULT_FROM_EMAIL`.
+
+Con `CARGAR_DEMO=1` y un superusuario propio, al «admin» de la demo se le quita la clave. Las demás cuentas de demo
+usan la clave pública `Demo-12345-xyz`: no cargues datos reales mientras la demo esté en la base.
 
 ## Antes de producción (pendiente)
 

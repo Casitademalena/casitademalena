@@ -1,6 +1,8 @@
 Django>=5.1,<5.3
 openpyxl>=3.1
 Pillow>=10.0
-# Para PostgreSQL en producción:
-# psycopg[binary]>=3.1
-# gunicorn
+# Servidor de producción (Railway u otro):
+gunicorn>=23.0
+whitenoise>=6.7
+psycopg[binary]>=3.1
+dj-database-url>=2.2

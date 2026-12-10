@@ -14,7 +14,16 @@ _ORDEN = sys.argv[1] if len(sys.argv) > 1 and sys.argv[0].endswith("manage.py") 
 DEBUG = os.environ.get("DJANGO_DEBUG", "1" if _ORDEN == "runserver" else "0") == "1"
 # Pon DETRAS_DE_PROXY=1 si el servidor está detrás de Nginx/Cloudflare/etc. (para saber la IP real de cada visita).
 DETRAS_DE_PROXY = os.environ.get("DETRAS_DE_PROXY", "0") == "1"
-ALLOWED_HOSTS = os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
+ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",") if h.strip()]
+# Orígenes https desde los que se aceptan formularios (p. ej. https://portal.colegio.edu.co). Separados por comas.
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.environ.get("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+# Railway publica la dirección del servicio en RAILWAY_PUBLIC_DOMAIN: se acepta sola, sin configurarla a mano.
+if os.environ.get("RAILWAY_PUBLIC_DOMAIN"):
+    _dominio_railway = os.environ["RAILWAY_PUBLIC_DOMAIN"]
+    if _dominio_railway not in ALLOWED_HOSTS:
+        ALLOWED_HOSTS.append(_dominio_railway)
+    if f"https://{_dominio_railway}" not in CSRF_TRUSTED_ORIGINS:
+        CSRF_TRUSTED_ORIGINS.append(f"https://{_dominio_railway}")
 
 INSTALLED_APPS = [
     "django.contrib.admin",
@@ -33,6 +42,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Sirve los archivos estáticos (CSS) en el servidor de producción, sin Nginx.
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -63,8 +74,16 @@ TEMPLATES = [
 ]
 
 # --- Base de datos ---------------------------------------------------------
-# Local: SQLite. Producción: define DB_NAME, DB_USER, DB_PASSWORD, DB_HOST y se usa PostgreSQL.
-if os.environ.get("DB_NAME"):
+# Local: SQLite. Producción: PostgreSQL con DATABASE_URL (la da Railway) o con DB_NAME, DB_USER, DB_PASSWORD, DB_HOST.
+if os.environ.get("DATABASE_URL"):
+    import dj_database_url
+
+    DATABASES = {
+        "default": dj_database_url.parse(
+            os.environ["DATABASE_URL"], conn_max_age=60, conn_health_checks=True
+        )
+    }
+elif os.environ.get("DB_NAME"):
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
@@ -117,8 +136,16 @@ FILE_UPLOAD_MAX_MEMORY_SIZE = 16 * 1024 * 1024
 
 # --- Correo ----------------------------------------------------------------
 # Local: los correos (p. ej. recuperar contraseña) se imprimen en la consola.
+# Producción: EMAIL_BACKEND=django.core.mail.backends.smtp.EmailBackend y los datos EMAIL_HOST, EMAIL_PORT,
+# EMAIL_HOST_USER y EMAIL_HOST_PASSWORD del proveedor de correo.
 EMAIL_BACKEND = os.environ.get("EMAIL_BACKEND", "django.core.mail.backends.console.EmailBackend")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-responder@colegio.local")
+EMAIL_HOST = os.environ.get("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
+EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "1") == "1"
+EMAIL_TIMEOUT = 20
 
 # --- Idioma y zona horaria -------------------------------------------------
 LANGUAGE_CODE = "es-co"
@@ -129,6 +156,16 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # En el servidor: archivos comprimidos y con nombre único (el navegador los guarda sin riesgo de ver uno viejo).
+    # En local, en las pruebas o si aún no se corrió collectstatic: los normales.
+    "staticfiles": {
+        "BACKEND": "whitenoise.storage.CompressedManifestStaticFilesStorage"
+        if not DEBUG and (_ORDEN == "collectstatic" or (_ORDEN != "test" and (STATIC_ROOT / "staticfiles.json").exists()))
+        else "django.contrib.staticfiles.storage.StaticFilesStorage"
+    },
+}
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Sesiones --------------------------------------------------------------
@@ -142,6 +179,15 @@ X_FRAME_OPTIONS = "DENY"
 INGRESO_MAX_INTENTOS_USUARIO = 5
 INGRESO_MAX_INTENTOS_IP = 30
 INGRESO_BLOQUEO_MINUTOS = 15
+
+# --- Registro de errores -----------------------------------------------------
+# Los errores del servidor salen en los registros (logs) de Railway para poder revisarlos.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"consola": {"class": "logging.StreamHandler"}},
+    "loggers": {"django": {"handlers": ["consola"], "level": os.environ.get("DJANGO_LOG_LEVEL", "WARNING")}},
+}
 
 # --- Endurecimiento en producción ------------------------------------------
 if not DEBUG and _ORDEN != "test":
