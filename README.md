@@ -171,6 +171,10 @@ todas sus dimensiones con el docente que las dicta.
 
 - **Ingreso**: 5 claves erradas seguidas para un mismo usuario (o 30 desde una misma conexión) bloquean el ingreso 15 minutos.
   Para desbloquear antes, borra sus intentos en Admin → Intentos fallidos de ingreso. El admin de Django usa el mismo ingreso.
+- **Robots** (versión 7.1): si al ingresar o en «Olvidé mi contraseña» alguien llena una casilla invisible, envía el
+  formulario en menos de un segundo o hace 10 intentos fallidos en un minuto, se bloquea **su conexión (IP) 24 horas**
+  y se avisa por correo a los superusuarios. Nunca se bloquea la cuenta atacada (las cédulas no son secretas).
+  Desbloquear: Admin → Conexiones bloqueadas (robots) → «Desbloquear».
 - **Docentes**: solo ven y califican sus cursos; ya no pueden entrar por dirección directa al admin de logros, calificaciones ni notas.
 - **Secretaría**: no puede darse permisos de superusuario, ni ver o cambiar la cuenta o contraseña del superusuario.
 - **Archivos**: los documentos se revisan por dentro (un archivo web disfrazado de «.pdf» se rechaza); las imágenes
@@ -184,7 +188,7 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 123 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 132 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway

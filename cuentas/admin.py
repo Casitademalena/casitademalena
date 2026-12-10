@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import AutorizacionDatos, IntentoIngreso, Usuario
+from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, Usuario
 
 
 @admin.register(Usuario)
@@ -83,3 +83,36 @@ class IntentoIngresoAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(BloqueoRobot)
+class BloqueoRobotAdmin(admin.ModelAdmin):
+    """Conexiones bloqueadas por comportarse como robot. Para desbloquear, selecciónala y bórrala."""
+
+    list_display = ("ip", "motivo", "usuario_intentado", "fecha", "hasta", "vigente")
+    search_fields = ("ip", "usuario_intentado")
+    readonly_fields = ("ip", "motivo", "usuario_intentado", "fecha", "hasta")
+    actions = ["desbloquear"]
+
+    @admin.display(boolean=True, description="¿sigue bloqueada?")
+    def vigente(self, obj):
+        from django.utils import timezone
+        return obj.hasta > timezone.now()
+
+    @admin.action(description="Desbloquear las conexiones seleccionadas")
+    def desbloquear(self, request, queryset):
+        from django.utils import timezone
+        n = queryset.update(hasta=timezone.now())
+        self.message_user(request, f"{n} conexión(es) desbloqueada(s).")
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser or request.user.rol == "ADMIN"
+
+    has_view_permission = has_delete_permission = lambda self, request, obj=None: (
+        request.user.is_superuser or request.user.rol == "ADMIN")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return request.user.is_superuser or request.user.rol == "ADMIN"  # necesario para la acción «Desbloquear»

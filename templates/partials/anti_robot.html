@@ -1,0 +1,5 @@
+{# Protección contra robots: marca firmada de cuándo se abrió el formulario y una casilla que las personas no ven. #}
+<input type="hidden" name="{{ campo_marca }}" value="{{ marca_formulario }}">
+<div aria-hidden="true" style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden">
+  <label>No llenar este campo <input type="text" name="{{ campo_trampa }}" value="" tabindex="-1" autocomplete="off"></label>
+</div>

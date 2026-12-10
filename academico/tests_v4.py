@@ -22,6 +22,7 @@ from .models import (
     Periodo,
 )
 from .tests_nuevos import Base
+from cuentas.pruebas import humano
 
 
 def png(ancho, alto, color=255):
@@ -71,18 +72,18 @@ class AtaquesTest(Base):
 
     def test_fuerza_bruta_bloquea_15_minutos(self):
         for i in range(5):
-            r = self.client.post(reverse("login"), {"username": "papa", "password": f"mala{i}"})
+            r = self.client.post(reverse("login"), humano({"username": "papa", "password": f"mala{i}"}))
             self.assertEqual(r.status_code, 200)
-        r = self.client.post(reverse("login"), {"username": "papa", "password": "x"})  # ni con la clave correcta
+        r = self.client.post(reverse("login"), humano({"username": "papa", "password": "x"}))  # ni con la clave correcta
         self.assertEqual(r.status_code, 429)
         self.assertContains(r, "Demasiados intentos", status_code=429)
         self.assertNotIn("_auth_user_id", self.client.session)
         IntentoIngreso.objects.all().delete()  # pasado el bloqueo (o si la secretaría lo borra) vuelve a entrar
-        self.assertEqual(self.client.post(reverse("login"), {"username": "papa", "password": "x"}).status_code, 302)
+        self.assertEqual(self.client.post(reverse("login"), humano({"username": "papa", "password": "x"})).status_code, 302)
 
     def test_ingreso_correcto_limpia_los_fallos(self):
-        self.client.post(reverse("login"), {"username": "papa", "password": "mala"})
-        self.client.post(reverse("login"), {"username": "papa", "password": "x"})
+        self.client.post(reverse("login"), humano({"username": "papa", "password": "mala"}))
+        self.client.post(reverse("login"), humano({"username": "papa", "password": "x"}))
         self.assertFalse(IntentoIngreso.objects.filter(usuario="papa").exists())
 
     def test_login_del_admin_pasa_por_el_ingreso_protegido(self):

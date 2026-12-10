@@ -8,7 +8,7 @@
 <div class="caja">
   <h1>Bienvenido</h1>
   <p class="sub">Ingresa con tu número de cédula y tu contraseña.</p>
-  <form method="post">{% csrf_token %}
+  <form method="post">{% csrf_token %}{% include "partials/anti_robot.html" %}
     {% if bloqueo %}<p class="errores" role="alert">{{ bloqueo }}</p>{% endif %}
     {% if form.non_field_errors %}<p class="errores" role="alert">Cédula o contraseña incorrectas. Revisa los datos e inténtalo de nuevo.</p>{% endif %}
     <div class="campo"><label for="{{ form.username.id_for_label }}">Número de cédula</label>{{ form.username }}

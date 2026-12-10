@@ -96,3 +96,25 @@ class IntentoIngreso(models.Model):
 
     def __str__(self):
         return f"{self.usuario} · {self.ip} · {self.fecha:%Y-%m-%d %H:%M}"
+
+
+class BloqueoRobot(models.Model):
+    """Conexión (IP) bloqueada porque se comportó como un robot al intentar ingresar o recuperar la clave.
+
+    Se bloquea la conexión que ataca, no la cuenta atacada: las cédulas no son secretas y bloquear la cuenta
+    permitiría a cualquiera dejar sin acceso a una familia. Para desbloquear antes de tiempo, se borra el registro.
+    """
+
+    ip = models.GenericIPAddressField("conexión (IP)", db_index=True)
+    motivo = models.CharField(max_length=200)
+    usuario_intentado = models.CharField("cédula o usuario que intentó", max_length=150, blank=True)
+    fecha = models.DateTimeField("detectado", auto_now_add=True)
+    hasta = models.DateTimeField("bloqueado hasta", db_index=True)
+
+    class Meta:
+        verbose_name = "conexión bloqueada (robot)"
+        verbose_name_plural = "conexiones bloqueadas (robots)"
+        ordering = ["-fecha"]
+
+    def __str__(self):
+        return f"{self.ip} · {self.motivo}"
