@@ -1,4 +1,4 @@
-{% extends "admin/base.html" %}{% load portal %}
+{% extends "admin/base.html" %}{% load portal static %}
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ COLEGIO.nombre }}{% endblock %}
 {% block extrastyle %}{{ block.super }}
 <style>
@@ -17,6 +17,7 @@
   #site-name img { height: 34px; background: #fff; border-radius: 6px; padding: 2px; }
   .volver-panel { display: inline-block; padding: .35rem .8rem; background: #fff; color: #1f4e9c !important; border-radius: 8px; font-weight: 700; margin: .5rem 1rem; }
 </style>
+<script src="{% static 'js/ver-clave.js' %}" defer></script>
 <script>try { localStorage.setItem("theme", "light"); document.documentElement.setAttribute("data-theme", "light"); } catch (e) {}</script>
 {% endblock %}
 {% block branding %}
