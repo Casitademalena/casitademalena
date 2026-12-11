@@ -70,9 +70,13 @@ def lista(request):
     q = request.GET.get("q", "").strip()
     resultados = []
     if q:
-        resultados = Estudiante.objects.filter(
-            Q(nombres__icontains=q) | Q(apellidos__icontains=q) | Q(documento__icontains=q)
-        )[:20]
+        # Cada palabra debe aparecer en el nombre, el apellido o el documento; sin importar tildes ni mayúsculas.
+        resultados = Estudiante.objects.all()
+        for palabra in q.split():
+            resultados = resultados.filter(
+                Q(nombres__sin_tildes=palabra) | Q(apellidos__sin_tildes=palabra) | Q(documento__sin_tildes=palabra)
+            )
+        resultados = resultados[:20]
     return render(request, "certificados/lista.html", {
         "modulo": MODULOS["certificados"], "q": q, "resultados": resultados,
         "emitidos": (pagina := Paginator(Certificado.objects.select_related("estudiante", "emitido_por"), 40).get_page(request.GET.get("pagina"))),
