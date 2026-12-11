@@ -1,6 +1,7 @@
 {% load static %}<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block titulo %}{% endblock %} · {{ COLEGIO.nombre }}</title>
+{% include "partials/iconos.html" %}
 <link rel="stylesheet" href="{% static 'css/portal.css' %}"><link rel="stylesheet" href="{% static 'css/impresion.css' %}"></head>
 <body class="impresion">
 <div class="no-imprimir barra-impresion"><button class="boton" type="button" onclick="window.print()">Imprimir o guardar en PDF</button> <button class="boton sec" type="button" onclick="history.length > 1 ? history.back() : window.close()">Volver</button></div>

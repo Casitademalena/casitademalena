@@ -1,0 +1,8 @@
+{% load portal %}{# Ícono del colegio en pestañas, favoritos y acceso directo del celular #}
+{% if COLEGIO.tiene_logo %}{% icono_url COLEGIO 32 as ico32 %}{% icono_url COLEGIO 180 as ico180 %}
+<link rel="icon" type="image/png" sizes="32x32" href="{{ ico32 }}">
+<link rel="apple-touch-icon" sizes="180x180" href="{{ ico180 }}">{% endif %}
+<link rel="manifest" href="{% url 'manifiesto' %}">
+<meta name="apple-mobile-web-app-title" content="La Casita">
+<meta name="application-name" content="La Casita">
+<meta name="theme-color" content="#1f4e9c">
