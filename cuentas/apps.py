@@ -7,4 +7,7 @@ class CuentasConfig(AppConfig):
     verbose_name = "Cuentas y accesos"
 
     def ready(self):
+        from config import sin_tildes
+
         from . import signals  # noqa: F401
+        sin_tildes.activar()  # búsquedas y Admin sin distinguir tildes ni mayúsculas

@@ -22,13 +22,12 @@ def ip_cliente(request):
 
 def _normalizar(usuario):
     """Clave del bloqueo: la CUENTA (no lo que se escribió), así cédula y usuario cuentan juntos los intentos."""
-    from .backends import normalizar_documento
-    from .models import Usuario
+    from config.sin_tildes import sin_tildes
+
+    from .backends import buscar_cuenta
     texto = (usuario or "").strip()
-    doc = normalizar_documento(texto)
-    cuenta = (Usuario.objects.filter(documento=doc).values_list("username", flat=True).first() if doc else None) \
-        or Usuario.objects.filter(username=texto).values_list("username", flat=True).first()
-    return (cuenta or texto).lower()[:150]
+    cuenta = buscar_cuenta(texto)
+    return (cuenta.username.lower() if cuenta else sin_tildes(texto))[:150]
 
 
 def bloqueado(request, usuario):
