@@ -195,7 +195,7 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 140 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 176 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
