@@ -73,7 +73,7 @@ def devolver(informe, user, motivo):
 
 def _avisar_familia(informe):
     est = informe.matricula.estudiante
-    correos = sorted({v.acudiente.email for v in Vinculo.objects.filter(estudiante=est, activo=True, puede_ver_notas=True)
+    correos = sorted({v.acudiente.email for v in Vinculo.objects.filter(estudiante=est, activo=True, puede_ver_notas=True, acudiente__is_active=True)
                       .select_related("acudiente") if v.acudiente.email})
     if not correos:
         return

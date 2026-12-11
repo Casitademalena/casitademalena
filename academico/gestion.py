@@ -10,7 +10,7 @@ from django import forms
 from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.forms import modelformset_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -20,7 +20,7 @@ from django.utils import timezone
 from cuentas.models import Usuario
 
 from . import boletin as bol
-from . import flujo
+from . import flujo, salida
 from .acceso import (
     anio_elegido, curso_permitido, cursos_de, docentes_por_materia, es_admin, materias_de, matriculas_de,
 )
@@ -440,9 +440,29 @@ def estudiantes(request):
                            descripcion="Elige el curso para ver la ficha de cada niño")
 
 
+def _resumen_salida(n, cerradas, siguen):
+    texto = f"{n} niño{'s' if n != 1 else ''} marcado{'s' if n != 1 else ''} como egresado{'s' if n != 1 else ''}. "
+    texto += (f"Se cerraron {len(cerradas)} cuenta{'s' if len(cerradas) != 1 else ''} de acudientes"
+              if cerradas else "No se cerró ninguna cuenta")
+    if siguen:
+        texto += f"; {len(siguen)} sigue{'n' if len(siguen) != 1 else ''} abierta{'s' if len(siguen) != 1 else ''} porque tiene{'n' if len(siguen) != 1 else ''} otro niño en el colegio"
+    return texto + ". Notas, boletines y pagos quedan guardados."
+
+
 @staff_requerido
 def estudiantes_curso(request, curso_id):
     curso = curso_permitido(request.user, curso_id)
+    if request.method == "POST" and request.POST.get("accion") == "egresados":
+        if not es_admin(request.user):
+            raise PermissionDenied
+        elegidos = Estudiante.objects.filter(
+            matriculas__curso=curso, pk__in=[v for v in request.POST.getlist("estudiante") if v.isdigit()],
+        ).distinct()
+        if not elegidos:
+            messages.error(request, "No marcaste a ningún niño.")
+        else:
+            messages.success(request, _resumen_salida(*salida.marcar_egresados(list(elegidos))))
+        return redirect("g_estudiantes_curso", curso.pk)
     mats = list(matriculas_de(curso, incluir_retirados=True))
     nuevas = dict(Observacion.objects.filter(estudiante__matriculas__in=mats).values_list("estudiante_id").annotate(n=Count("id")))
     for m in mats:
@@ -451,7 +471,27 @@ def estudiantes_curso(request, curso_id):
         "modulo": MODULOS["estudiantes"], "curso": curso, "matriculas": mats,
         "docentes": sorted(docentes_por_materia(curso).items(), key=lambda x: x[0]),
         "asignaciones": AsignacionDocente.objects.filter(curso=curso).select_related("materia", "docente").order_by("materia__orden", "materia__nombre"),
+        "es_admin": es_admin(request.user),
+        "activos": [m for m in mats if m.estudiante.activo],
     })
+
+
+@solo_admin
+def egresados(request):
+    """Niños que ya salieron del colegio, con el estado de las cuentas de sus familias. Desde aquí se reactivan."""
+    if request.method == "POST" and request.POST.get("accion") == "reactivar":
+        pk = request.POST.get("estudiante", "")
+        est = get_object_or_404(Estudiante, pk=int(pk) if pk.isdigit() else 0, activo=False)
+        n = salida.reactivar(est)
+        messages.success(request, f"{est.nombre_completo} vuelve a estar activo. "
+                                  f"Se reabrieron {n} cuenta{'s' if n != 1 else ''} de acudientes.")
+        return redirect("g_egresados")
+    lista = list(Estudiante.objects.filter(activo=False).order_by("-fecha_salida", "apellidos", "nombres")
+                 .prefetch_related(Prefetch("vinculos", queryset=Vinculo.objects.filter(activo=True).select_related("acudiente"),
+                                            to_attr="vinculos_activos"),
+                                   Prefetch("matriculas", queryset=Matricula.objects.select_related("curso__anio")
+                                            .order_by("-curso__anio__nombre"), to_attr="mats")))
+    return render(request, "gestion/egresados.html", {"modulo": MODULOS["estudiantes"], "egresados": lista})
 
 
 class ObservacionForm(forms.ModelForm):
@@ -486,6 +526,16 @@ def ficha(request, estudiante_id):
             obs.save()
             messages.success(request, "Observación registrada.")
             return redirect(reverse("g_ficha", args=[est.pk]) + "#observador")
+    elif request.method == "POST" and request.POST.get("accion") in ("egresado", "reactivar"):
+        if not es_admin(u):
+            raise PermissionDenied
+        if request.POST["accion"] == "egresado":
+            messages.success(request, _resumen_salida(*salida.marcar_egresados([est])))
+        elif not est.activo:
+            n = salida.reactivar(est)
+            messages.success(request, f"{est.nombres} vuelve a estar activo. "
+                                      f"Se reabrieron {n} cuenta{'s' if n != 1 else ''} de acudientes.")
+        return redirect("g_ficha", est.pk)
     else:
         form = ObservacionForm(initial={"fecha": timezone.localdate()})
 

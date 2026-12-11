@@ -1,0 +1,22 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Egresados{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_estudiantes' %}">Estudiantes</a><span>›</span><span>Egresados</span></nav>
+<header class="cab-modulo mod-estudiantes">
+  <span class="cab-icono">{% icono "users" %}</span>
+  <div class="cab-texto"><h1>Egresados</h1><p>Niños que ya salieron del colegio. Sus familias no pueden ingresar, pero todo su historial sigue guardado.</p></div>
+</header>
+<p class="ayuda">Para marcar egresados: entra al curso (Estudiantes → curso → «Fin de año: marcar egresados») o a la ficha del niño.
+  Si un niño vuelve, usa «Reactivar»: sus acudientes podrán ingresar otra vez con la misma clave.</p>
+<div class="tabla-envoltura"><table class="notas">
+  <thead><tr><th>Niño</th><th>Último curso</th><th>Salió el</th><th>Acudientes</th><th></th></tr></thead>
+  <tbody>{% for e in egresados %}<tr>
+    <td>{% if e.mats %}<a href="{% url 'g_ficha' e.pk %}">{{ e.apellidos }} {{ e.nombres }}</a>{% else %}{{ e.apellidos }} {{ e.nombres }}{% endif %}</td>
+    <td>{% with m=e.mats|first %}{% if m %}{{ m.curso.nombre }} · {{ m.curso.anio }}{% else %}–{% endif %}{% endwith %}</td>
+    <td>{{ e.fecha_salida|date:"j/m/Y"|default:"–" }}</td>
+    <td class="obs">{% for v in e.vinculos_activos %}{{ v.acudiente }} ({% if v.acudiente.is_active %}cuenta abierta{% else %}cuenta cerrada{% endif %}){% if not forloop.last %}<br>{% endif %}{% empty %}–{% endfor %}</td>
+    <td><form method="post">{% csrf_token %}<input type="hidden" name="accion" value="reactivar"><input type="hidden" name="estudiante" value="{{ e.pk }}">
+      <button class="boton sec" type="submit">Reactivar</button></form></td>
+  </tr>{% empty %}<tr><td colspan="5">Todavía no hay egresados.</td></tr>{% endfor %}</tbody>
+</table></div>
+{% endblock %}

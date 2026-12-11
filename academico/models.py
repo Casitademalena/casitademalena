@@ -149,7 +149,13 @@ class Estudiante(models.Model):
     nombres = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=100)
     fecha_nacimiento = models.DateField()
-    activo = models.BooleanField(default=True)
+    activo = models.BooleanField(
+        default=True, help_text="Desmárcalo cuando el niño sale del colegio (egresado). No se borra nada de su historial.",
+    )
+    fecha_salida = models.DateField(
+        "fecha de salida", null=True, blank=True,
+        help_text="Día en que se marcó como egresado. Las cuentas de sus acudientes se desactivan ese día.",
+    )
     foto_actualizada = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
@@ -158,6 +164,10 @@ class Estudiante(models.Model):
     @property
     def nombre_completo(self):
         return f"{self.nombres} {self.apellidos}"
+
+    @property
+    def egresado(self):
+        return not self.activo
 
     @property
     def iniciales(self):
@@ -257,6 +267,10 @@ class Vinculo(models.Model):
         if not self.activo and not self.fecha_fin:
             self.fecha_fin = timezone.localdate()
         super().save(*args, **kwargs)
+        if self.activo and self.estudiante.activo:
+            # Un hermanito que entra: la cuenta que se cerró cuando salió el mayor se vuelve a abrir.
+            from .salida import reabrir_cuentas
+            reabrir_cuentas([self.acudiente_id])
 
     def __str__(self):
         return f"{self.acudiente} → {self.estudiante} ({self.get_parentesco_display()})"

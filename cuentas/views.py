@@ -1,10 +1,13 @@
 from django.conf import settings
 from django.contrib.auth import views as auth_views
+from django.contrib.auth.forms import AuthenticationForm
+from django.core.exceptions import ValidationError
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.views.decorators.debug import sensitive_post_parameters
 
 from . import proteccion
+from .backends import buscar_usuario
 from .models import AutorizacionDatos
 
 MENSAJE_BLOQUEO = ("Demasiados intentos fallidos. Por seguridad el ingreso quedó bloqueado unos minutos. "
@@ -50,11 +53,27 @@ class AntiRobotMixin:
         return self.render_to_response(self.get_context_data(form=form, bloqueo=mensaje), status=estado)
 
 
+class FormularioIngreso(AuthenticationForm):
+    """Si la familia ya salió del colegio (y la clave es la correcta) se le explica por qué no puede entrar."""
+
+    cuenta_cerrada = False
+
+    def clean(self):
+        try:
+            return super().clean()
+        except ValidationError:
+            u = buscar_usuario(self.cleaned_data.get("username"))
+            if u and u.desactivada_por_salida and not u.is_active and u.check_password(self.cleaned_data.get("password") or ""):
+                self.cuenta_cerrada = True
+            raise
+
+
 class IngresoView(AntiRobotMixin, auth_views.LoginView):
     """Ingreso con freno a la fuerza bruta: 5 fallos seguidos por usuario (o 30 por IP) bloquean 15 minutos,
     y un robot detectado deja bloqueada su conexión 24 horas."""
 
     pide_request = True
+    authentication_form = FormularioIngreso
 
     @classmethod
     def as_view(cls, **kwargs):

@@ -41,7 +41,7 @@ def marcar_leido(hilo, usuario):
 
 def correos_familia(estudiante):
     return sorted({
-        v.acudiente.email for v in Vinculo.objects.filter(estudiante=estudiante, activo=True).select_related("acudiente")
+        v.acudiente.email for v in Vinculo.objects.filter(estudiante=estudiante, activo=True, acudiente__is_active=True).select_related("acudiente")
         if v.acudiente.email
     })
 
