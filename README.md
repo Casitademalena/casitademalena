@@ -188,7 +188,7 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 132 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 140 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
@@ -218,11 +218,71 @@ y el arranque en `start.sh` (collectstatic → migrate → crear_grupos → prim
 Con `CARGAR_DEMO=1` y un superusuario propio, al «admin» de la demo se le quita la clave. Las demás cuentas de demo
 usan la clave pública `Demo-12345-xyz`: no cargues datos reales mientras la demo esté en la base.
 
+## Copia de seguridad diaria en Google Drive
+
+Cada noche la plataforma saca una copia de **todos los datos** y la deja en una carpeta de tu Google Drive:
+
+- `copia_AAAA-MM-DD.xlsx`: un Excel con una hoja por tabla (estudiantes, notas, pagos, mensajes…), para mirar.
+  Las fotos, firmas y documentos aparecen como «(archivo de N KB)».
+- `copia_AAAA-MM-DD_completa.jsonl.gz`: la copia completa, con fotos y documentos, para restaurar la plataforma.
+
+Nunca se copian las contraseñas (ni cifradas), las sesiones abiertas ni los intentos de ingreso. Se guardan los
+últimos 60 días; las más viejas pasan a la papelera de Drive.
+
+**Por qué un script de Google y no una «cuenta de servicio»:** las cuentas de servicio de Google no tienen espacio
+propio en Drive y no pueden guardar archivos en un Drive personal (Gmail). El script corre con tu cuenta, usa tu
+espacio, no caduca y no hay que darle tu clave a nadie.
+
+### Paso 1. El script en tu Google Drive (5 minutos, una sola vez)
+
+1. Entra a <https://script.google.com> con la cuenta de Google donde quieres las copias → **Proyecto nuevo**.
+2. Borra lo que aparece y pega todo el contenido de [`respaldo/apps_script.gs`](respaldo/apps_script.gs).
+3. En la línea `const CLAVE = 'PEGA-AQUI-TU-CLAVE';` cambia el texto por una clave larga inventada
+   (p. ej. 30 letras y números al azar). Guárdala: la usarás en el paso 2.
+4. Guarda (ícono del disquete). Arriba, elige la función **probar** y pulsa **Ejecutar**. Google pedirá permiso:
+   *Revisar permisos* → tu cuenta → *Configuración avanzada* → *Ir a … (no seguro)* → *Permitir*.
+   (El aviso sale porque el script es tuyo y no está publicado; solo puede tocar tu Drive.) En tu Drive aparece la
+   carpeta «Copias de seguridad - Plataforma».
+5. **Implementar → Nueva implementación** → tipo **Aplicación web**. *Ejecutar como*: **Yo**.
+   *Quién tiene acceso*: **Cualquier persona**. → **Implementar** y copia la **URL de la aplicación web**
+   (empieza por `https://script.google.com/macros/s/…/exec`).
+
+«Cualquier persona» solo significa que la plataforma puede llegar al script; sin la clave, el script no guarda nada.
+Si algún día cambias el código del script, usa *Implementar → Gestionar implementaciones → editar → Versión nueva*
+para que la URL siga siendo la misma.
+
+### Paso 2. La tarea diaria en Railway (una sola vez)
+
+1. En Railway, en el servicio web: menú **⋯ → Duplicate**. Al nuevo servicio ponle de nombre «copia-diaria».
+2. En «copia-diaria» → **Settings**:
+   - **Custom Start Command**: `python manage.py respaldo_drive`
+   - **Cron Schedule**: `0 8 * * *` (todos los días a las 3:00 a. m. de Colombia; Railway usa hora UTC).
+   - En **Networking**, quítale el dominio público si lo copió (no lo necesita).
+3. En **Variables** de «copia-diaria» deben estar las mismas del servicio web (`DATABASE_URL`, `DJANGO_SECRET_KEY`,
+   `RESEND_API_KEY`…) y además:
+
+| Variable | Valor |
+|---|---|
+| `RESPALDO_DRIVE_URL` | la URL de la aplicación web del paso 1 |
+| `RESPALDO_CLAVE` | la misma clave que pusiste en el script |
+| `RESPALDO_AVISO_CORREO` | (opcional) correo que recibe un aviso si una copia falla |
+
+4. **Deploy**. Para probar sin esperar a la noche: en «copia-diaria» → *Deployments* → **Run now** (o redeploy).
+   En los registros debe decir «Subido a Google Drive» dos veces y «Copia de seguridad terminada».
+
+En tu computador puedes generar la copia sin Drive: `python manage.py respaldo_drive --carpeta copias`.
+
+### Restaurar desde una copia (técnico)
+
+Sobre una base vacía: `python manage.py migrate` y luego
+`python manage.py loaddata copia_AAAA-MM-DD_completa.jsonl.gz`. Las cuentas quedan sin contraseña:
+cada persona crea una nueva con «Olvidé mi contraseña» (el superusuario, con `python manage.py changepassword`).
+
 ## Antes de producción (pendiente)
 
 - Reemplazar el texto de autorización (`templates/cuentas/consentimiento.html`) por la política oficial, revisada por un abogado.
 - Variables de entorno: `DJANGO_SECRET_KEY` (obligatoria), `DJANGO_ALLOWED_HOSTS`, `DB_*`, correo SMTP real (`EMAIL_BACKEND`),
   y `DETRAS_DE_PROXY=1` si el servidor está detrás de Nginx o Cloudflare. **No** definas `DJANGO_DEBUG`.
-- PostgreSQL, gunicorn + Nginx con HTTPS, copias de seguridad diarias.
+- PostgreSQL, gunicorn + Nginx con HTTPS (las copias de seguridad diarias ya están: ver arriba).
 - Recomendado: verificación en dos pasos para administrativos.
 - No cargar la demo en producción y borrar las cuentas de demo.
