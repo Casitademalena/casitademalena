@@ -55,6 +55,56 @@ class RespaldoTests(TestCase):
         self.assertNotIn("password", [str(e).lower() for e in encabezados])
         self.assertNotIn("Sesiones", wb.sheetnames)
 
+    def test_hojas_de_estudiantes_y_pensiones_van_primero(self):
+        from academico.models import AnioLectivo, Curso, Grado, Materia, Matricula, Nota, Periodo, Vinculo
+        from pagos.models import Pago
+
+        padre = get_user_model().objects.create_user("padre", first_name="Juan", last_name="Pérez",
+                                                     documento="91000001", rol="ACUDIENTE")
+        Vinculo.objects.create(acudiente=padre, estudiante=self.e, parentesco="PADRE", es_principal=True)
+        materia = Materia.objects.create(nombre="Dimensión Cognitiva")
+        grado = Grado.objects.create(nombre="Jardín", orden=3)
+        filas = []
+        for anio_n, valores in (("2025", (80, 90)), ("2026", (70, None))):
+            anio = AnioLectivo.objects.create(nombre=anio_n)
+            curso = Curso.objects.create(anio=anio, nombre=f"Jardín {anio_n}", grado=grado)
+            m = Matricula.objects.create(estudiante=self.e, curso=curso)
+            for numero, valor in enumerate(valores, start=1):
+                p = Periodo.objects.create(anio=anio, numero=numero, nombre=f"P{numero}")
+                if valor is not None:
+                    Nota.objects.create(matricula=m, materia=materia, periodo=p, valor=valor)
+            filas.append(m)
+        Pago.objects.create(matricula=filas[1], mes=2)
+
+        wb = load_workbook(io.BytesIO(respaldo.generar_excel()))
+        self.assertEqual(wb.sheetnames[:2], ["Estudiantes por año", "Pensiones"])
+        self.assertNotIn("Pagos de pensión", wb.sheetnames)
+        self.assertNotIn("Recordatorios de pago", wb.sheetnames)
+
+        filas_est = list(wb["Estudiantes por año"].iter_rows(values_only=True))
+        enc = filas_est[0]
+        datos = [dict(zip(enc, f)) for f in filas_est[1:]]
+        self.assertEqual([d["Año"] for d in datos], ["2026", "2025"])  # el mismo niño, una fila por año
+        self.assertEqual(datos[1]["Dimensión Cognitiva · P1"], 80)
+        self.assertEqual(datos[1]["Dimensión Cognitiva · Final"], 85)
+        self.assertEqual(datos[0]["Dimensión Cognitiva · Final"], 70)
+        self.assertEqual(datos[0]["Acudiente principal"], "Juan Pérez")
+        self.assertEqual(datos[0]["Grado"], "Jardín")
+
+        filas_pen = list(wb["Pensiones"].iter_rows(values_only=True))
+        pen = [dict(zip(filas_pen[0], f)) for f in filas_pen[1:]]
+        self.assertEqual(pen[0]["Febrero"], "Pagado")
+        self.assertEqual(pen[0]["Marzo"], "No pagado")
+        self.assertIsNone(pen[0]["Enero"])  # enero no se cobra
+        self.assertEqual((pen[0]["Meses pagados"], pen[0]["Meses sin pagar"]), (1, 9))
+
+        # En las demás hojas, nombres en vez de números
+        mat = list(wb["Matrículas"].iter_rows(values_only=True))
+        self.assertIn("Pérez =Sofía", mat[1][1])
+        self.assertIn("Jardín 2025 (2025)", [f[2] for f in mat[1:]])
+        usuarios = list(wb["Usuarios"].iter_rows(values_only=True))
+        self.assertNotIn("Grupos (ids)", usuarios[0])
+
     def test_archivo_completo_se_puede_restaurar_y_no_lleva_contrasenas(self):
         datos = respaldo.generar_completo()
         texto = gzip.decompress(datos).decode()

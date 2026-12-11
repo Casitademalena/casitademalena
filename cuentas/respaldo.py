@@ -31,6 +31,8 @@ EXCLUIDOS = {
     "cuentas.bloqueorobot",
 }
 CAMPOS_PROHIBIDOS = {"password"}
+# En el Excel estas tablas se reemplazan por la hoja «Pensiones» (en el archivo completo siguen estando).
+FUERA_DEL_EXCEL = {"pagos.pago", "pagos.recordatoriopago"}
 MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 MIME_GZIP = "application/gzip"
 
@@ -92,15 +94,21 @@ def _nombre_hoja(modelo, usados):
 def generar_excel():
     """Un libro con una hoja por tabla. Los archivos guardados (fotos, documentos, firmas) se indican con su tamaño."""
     wb = Workbook(write_only=True)
+    titulo = Font(bold=True, color="FFFFFF")
+    fondo = PatternFill("solid", fgColor="16243A")
+    n_estudiantes = _hoja_estudiantes(wb.create_sheet("Estudiantes por año"), titulo, fondo)
+    n_pensiones = _hoja_pensiones(wb.create_sheet("Pensiones"), titulo, fondo)
     resumen = wb.create_sheet("Resumen")
     resumen.append(["Copia de seguridad", timezone.localtime().strftime("%Y-%m-%d %H:%M")])
     resumen.append([])
     resumen.append(["Hoja", "Filas"])
-    filas_resumen, usados = [], {"resumen"}
-    titulo = Font(bold=True, color="FFFFFF")
-    fondo = PatternFill("solid", fgColor="16243A")
+    filas_resumen = [["Estudiantes por año", n_estudiantes], ["Pensiones", n_pensiones]]
+    usados = {"resumen", "estudiantes por año", "pensiones"}
+    nombres = {}  # modelo → {id: nombre legible}, para mostrar nombres en vez de números
 
     for modelo in modelos():
+        if modelo._meta.label_lower in FUERA_DEL_EXCEL:
+            continue
         campos = _campos(modelo)
         binarios = [f for f in campos if isinstance(f, models.BinaryField)]
         m2m = list(modelo._meta.many_to_many)
@@ -114,8 +122,8 @@ def generar_excel():
         encabezados = []
         for f in campos:
             nombre = str(f.verbose_name)[:1].upper() + str(f.verbose_name)[1:]
-            encabezados.append(f"{nombre} (id)" if f.is_relation else nombre)
-        encabezados += [f"{str(f.verbose_name).capitalize()} (ids)" for f in m2m]
+            encabezados.append(nombre)
+        encabezados += [str(f.verbose_name).capitalize() for f in m2m]
         hoja.append([_encabezado(e, titulo, fondo, hoja) for e in encabezados])
 
         n = 0
@@ -125,10 +133,12 @@ def generar_excel():
                 if f in binarios:
                     tam = getattr(obj, f"_tam_{f.name}")
                     fila.append(f"(archivo de {max(1, round(tam / 1024))} KB)" if tam else None)
+                elif f.is_relation and not f.primary_key:
+                    fila.append(_nombre(nombres, f, getattr(obj, f.attname)))
                 else:
                     fila.append(_celda(f, getattr(obj, f.attname)))
             for f in m2m:
-                fila.append(", ".join(str(o.pk) for o in getattr(obj, f.name).all()) or None)
+                fila.append(", ".join(_nombre(nombres, f, o.pk) for o in getattr(obj, f.name).all()) or None)
             hoja.append(fila)
             n += 1
         filas_resumen.append([hoja.title, n])
@@ -138,6 +148,143 @@ def generar_excel():
     buffer = io.BytesIO()
     wb.save(buffer)
     return buffer.getvalue()
+
+
+def _nombre(cache, campo, pk):
+    """Nombre legible del registro al que apunta una relación (p. ej. «Pérez Sofía — Jardín A (2026)» en vez de 37)."""
+    if pk is None:
+        return None
+    modelo = campo.related_model
+    if modelo not in cache:
+        qs = modelo._default_manager.all()
+        if any(f.many_to_one and not f.null for f in modelo._meta.concrete_fields):
+            qs = qs.select_related()  # trae de una vez lo que el nombre necesita (sin una consulta por fila)
+        cache[modelo] = {o.pk: _texto_celda(str(o)) for o in qs.iterator(chunk_size=2000)}
+    return cache[modelo].get(pk, f"(borrado: {pk})")
+
+
+def _encabezados(hoja, textos, fuente, fondo, anchos=None):
+    from openpyxl.utils import get_column_letter
+
+    for i, ancho in enumerate(anchos or [], start=1):
+        if ancho:
+            hoja.column_dimensions[get_column_letter(i)].width = ancho
+    hoja.freeze_panes = "A2"
+    hoja.append([_encabezado(t, fuente, fondo, hoja) for t in textos])
+
+
+def _matriculas_ordenadas():
+    from academico.models import Matricula
+
+    return list(
+        Matricula.objects.select_related("estudiante", "curso__anio", "curso__grado")
+        .order_by("-curso__anio__nombre", "curso__grado__orden", "curso__nombre", "estudiante__apellidos",
+                  "estudiante__nombres")
+    )
+
+
+def _num(valor):
+    return float(valor) if valor is not None else None
+
+
+def _hoja_estudiantes(hoja, fuente, fondo):
+    """Una fila por matrícula (el niño se repite si estuvo en varios años), con su acudiente y sus notas."""
+    from academico.boletin import media
+    from academico.models import Nota, Periodo, Vinculo
+
+    matriculas = _matriculas_ordenadas()
+    vinculos = {}
+    for v in Vinculo.objects.select_related("acudiente").order_by("-activo", "-es_principal", "id"):
+        vinculos.setdefault(v.estudiante_id, []).append(v)
+    notas = {}
+    materias = {}
+    for n in Nota.objects.select_related("materia", "periodo").iterator(chunk_size=2000):
+        notas.setdefault(n.matricula_id, {}).setdefault(n.materia_id, {})[n.periodo.numero] = n.valor
+        materias[n.materia_id] = n.materia
+    materias = sorted(materias.values(), key=lambda m: (m.orden, m.nombre))
+    numeros = sorted(set(Periodo.objects.values_list("numero", flat=True)))
+
+    encabezados = [
+        "Año", "Grado", "Curso", "Estado de la matrícula", "Apellidos", "Nombres", "Tipo de documento", "Documento",
+        "Fecha de nacimiento", "Acudiente principal", "Parentesco", "Cédula del acudiente", "Teléfono del acudiente",
+        "Correo del acudiente", "Otros acudientes",
+    ]
+    anchos = [7, 12, 16, 12, 20, 20, 14, 13, 12, 28, 10, 13, 14, 28, 34]
+    for mat in materias:
+        encabezados += [f"{mat.nombre} · P{p}" for p in numeros] + [f"{mat.nombre} · Final"]
+    encabezados += [f"Promedio P{p}" for p in numeros] + ["Promedio final"]
+    _encabezados(hoja, encabezados, fuente, fondo, anchos)
+
+    for m in matriculas:
+        e = m.estudiante
+        lista = vinculos.get(e.pk, [])
+        v = lista[0] if lista else None
+        otros = "; ".join(f"{o.acudiente.get_full_name() or o.acudiente.username} ({o.get_parentesco_display()})"
+                          for o in lista[1:])
+        fila = [
+            m.curso.anio.nombre, m.curso.grado.nombre if m.curso.grado else "", m.curso.nombre,
+            m.get_estado_display(), e.apellidos, e.nombres, e.get_tipo_documento_display(), e.documento,
+            e.fecha_nacimiento,
+            (v.acudiente.get_full_name() or v.acudiente.username) if v else "", v.get_parentesco_display() if v else "",
+            v.acudiente.documento if v else "", v.acudiente.telefono if v else "", v.acudiente.email if v else "",
+            otros,
+        ]
+        fila = [_texto_celda(x) for x in fila]
+        propias = notas.get(m.pk, {})
+        por_periodo, finales = {p: [] for p in numeros}, []
+        for mat in materias:
+            valores = propias.get(mat.pk, {})
+            for p in numeros:
+                fila.append(_num(valores.get(p)))
+                if valores.get(p) is not None:
+                    por_periodo[p].append(valores[p])
+            final = media(list(valores.values()))  # el mismo cálculo de la exportación de notas
+            fila.append(_num(final))
+            if final is not None:
+                finales.append(final)
+        fila += [_num(media(por_periodo[p])) for p in numeros] + [_num(media(finales))]
+        hoja.append(fila)
+    return len(matriculas)
+
+
+def _hoja_pensiones(hoja, fuente, fondo):
+    """Una fila por matrícula y los meses en columnas: Pagado / No pagado (vacío si ese mes no se cobra)."""
+    from openpyxl.cell import WriteOnlyCell
+
+    from pagos.models import MESES, ConfiguracionPension, Pago
+
+    matriculas = _matriculas_ordenadas()
+    pagados = set(Pago.objects.values_list("matricula_id", "mes"))
+    rangos = {c.anio_id: (c.mes_inicio, c.mes_fin) for c in ConfiguracionPension.objects.all()}
+    verde = PatternFill("solid", fgColor="D9EAD3")
+    rojo = PatternFill("solid", fgColor="F4CCCC")
+
+    encabezados = ["Año", "Curso", "Apellidos", "Nombres", "Documento", "Estado de la matrícula"]
+    encabezados += [nombre for _, nombre in MESES] + ["Meses pagados", "Meses sin pagar"]
+    _encabezados(hoja, encabezados, fuente, fondo, [7, 16, 20, 20, 13, 12] + [11] * 12 + [9, 9])
+
+    for m in matriculas:
+        e = m.estudiante
+        fila = [_texto_celda(x) for x in (m.curso.anio.nombre, m.curso.nombre, e.apellidos, e.nombres, e.documento,
+                                          m.get_estado_display())]
+        inicio, fin = rangos.get(m.curso.anio_id, (2, 11))  # los mismos meses por defecto que la tabla de pagos
+        si = no = 0
+        for mes, _ in MESES:
+            if (m.pk, mes) in pagados:
+                c = WriteOnlyCell(hoja, value="Pagado")
+                c.fill = verde
+                si += 1
+            elif not (inicio <= mes <= fin):
+                c = None
+            elif m.exento_pension:
+                c = "Exento"
+            else:
+                c = WriteOnlyCell(hoja, value="No pagado")
+                c.fill = rojo
+                no += 1
+            fila.append(c)
+        hoja.append(fila + [si, no])
+    return len(matriculas)
 
 
 def _encabezado(texto, fuente, fondo, hoja):
