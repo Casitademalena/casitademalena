@@ -75,6 +75,13 @@ Ciencias Naturales, Inglés y Sociales y los grados Cuarto a Séptimo (lo que cr
 Para empezar de cero con la demo, también puedes borrar `db.sqlite3` y correr `migrate` y `cargar_demo`.
 Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Dimensiones y áreas.
 
+## Cuando un niño sale del colegio
+
+En Administración → Estudiantes → el niño, desmarca **Activo** y guarda. Las cuentas de sus acudientes se cierran
+(ya no pueden ingresar ni les llegan avisos por correo), salvo las de quienes tienen otro niño activo. No se borra nada:
+notas, boletines y pagos quedan guardados. Si el niño vuelve, marca **Activo** otra vez y sus acudientes entran con la
+misma clave. Requiere `python manage.py migrate` (agrega un campo; no borra nada).
+
 ## Años anteriores (versión 7)
 
 En Boletines, la familia ve una fila «Años en el colegio» con cada año que el niño estuvo (p. ej. 2026 · Transición,

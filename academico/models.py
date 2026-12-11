@@ -149,7 +149,11 @@ class Estudiante(models.Model):
     nombres = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=100)
     fecha_nacimiento = models.DateField()
-    activo = models.BooleanField(default=True)
+    activo = models.BooleanField(
+        default=True,
+        help_text="Desmárcalo cuando el niño sale del colegio: sus acudientes ya no podrán ingresar "
+                  "(salvo los que tienen otro niño activo). No se borra nada. Márcalo otra vez y vuelven a entrar.",
+    )
     foto_actualizada = models.DateTimeField(null=True, blank=True, editable=False)
 
     class Meta:
@@ -257,6 +261,10 @@ class Vinculo(models.Model):
         if not self.activo and not self.fecha_fin:
             self.fecha_fin = timezone.localdate()
         super().save(*args, **kwargs)
+        if self.activo and self.estudiante.activo:
+            # Un hermanito que entra: la cuenta que se cerró cuando salió el mayor se vuelve a abrir.
+            from .salida import reabrir_cuentas
+            reabrir_cuentas([self.acudiente_id])
 
     def __str__(self):
         return f"{self.acudiente} → {self.estudiante} ({self.get_parentesco_display()})"

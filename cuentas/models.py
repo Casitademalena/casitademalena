@@ -26,6 +26,10 @@ class Usuario(AbstractUser):
     cargo = models.CharField(
         max_length=60, blank=True, help_text="Sale debajo de la firma. Ej: Rectora, Directora de grupo, Coordinadora."
     )
+    desactivada_por_salida = models.BooleanField(
+        "cerrada porque su niño quedó inactivo", default=False, editable=False,
+        help_text="Se vuelve a abrir sola si el niño se marca otra vez como activo.",
+    )
     firma = models.BinaryField(null=True, blank=True, editable=False)
     firma_actualizada = models.DateTimeField(null=True, blank=True, editable=False)
 

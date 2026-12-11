@@ -173,6 +173,18 @@ class EstudianteAdmin(admin.ModelAdmin):
         elif quitar:
             obj.foto_actualizada = None
         super().save_model(request, obj, form, change)
+        if change and "activo" in form.changed_data:
+            from . import salida
+            if obj.activo:
+                n = salida.reabrir_cuentas(salida.acudientes_de(obj).values_list("pk", flat=True))
+                if n:
+                    self.message_user(request, f"Se reabrieron {n} cuenta(s) de acudientes: ya pueden ingresar otra vez.")
+            else:
+                cerradas, siguen = salida.cerrar_cuentas(obj)
+                texto = f"Se cerraron {len(cerradas)} cuenta(s) de acudientes: ya no pueden ingresar."
+                if siguen:
+                    texto += f" {len(siguen)} sigue(n) abierta(s) porque tiene(n) otro niño activo."
+                self.message_user(request, texto + " No se borró nada del historial.")
         if archivo:
             FotoEstudiante.objects.update_or_create(estudiante=obj, defaults={"datos": procesar_foto(archivo)})
         elif quitar:
