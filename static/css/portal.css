@@ -50,7 +50,7 @@ h2 { font-size: 1.2rem; margin: 2rem 0 .8rem; font-weight: 700; }
 
 /* ---------- Colores por módulo ---------- */
 .mod-boletines, .mod-familias { --mc: #1f4e9c; }
-.mod-parciales, .mod-calificar { --mc: #c8102e; }
+.mod-parciales, .mod-calificar, .mod-ver_parciales { --mc: #c8102e; }
 .mod-tareas, .mod-estructura { --mc: #b45309; }
 .mod-observador, .mod-usuarios { --mc: #6d28d9; }
 .mod-asistencia, .mod-tomar_asistencia, .mod-exportar { --mc: #15803d; }

@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Notas parciales · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_parciales' %}?anio={{ curso.anio_id }}">{{ modulo.titulo }} {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-{{ modulo.clave }}">
+  <span class="cab-icono">{% icono modulo.icono %}</span>
+  <div class="cab-texto"><h1>{{ curso.nombre }}</h1><p>Toca un niño para ver sus notas parciales{% if not es_admin %} (solo las que tú registraste){% endif %}.</p></div>
+</header>
+<h2>Niños ({{ matriculas|length }})</h2>
+<div class="lista">
+  {% for m in matriculas %}
+  <a class="fila-est" href="{% url 'g_parciales_estudiante' curso.pk m.pk %}">
+    {% include "partials/avatar.html" with e=m.estudiante size="sm" %}
+    <div class="nombre">{{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}{% if m.estado != "ACTIVA" %} <span class="mini">· {{ m.get_estado_display }}</span>{% endif %}</div>
+    <span class="progreso{% if m.notas_n %} listo{% endif %}">{% if m.notas_n %}{{ m.notas_n }} nota{{ m.notas_n|pluralize }}{% else %}Sin notas{% endif %}</span>
+  </a>
+  {% empty %}<div class="fila-est">Este curso no tiene estudiantes matriculados.</div>{% endfor %}
+</div>
+{% endblock %}

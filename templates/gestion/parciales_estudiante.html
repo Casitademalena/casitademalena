@@ -1,0 +1,36 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Notas parciales · {{ estudiante.nombres }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_parciales' %}?anio={{ curso.anio_id }}">{{ modulo.titulo }} {{ curso.anio }}</a><span>›</span><a href="{% url 'g_parciales_curso' curso.pk %}">{{ curso.nombre }}</a><span>›</span><span>{{ estudiante.nombres }}</span></nav>
+<header class="cab-modulo mod-{{ modulo.clave }}">
+  <span class="cab-icono">{% icono modulo.icono %}</span>
+  <div class="cab-texto"><h1>{{ estudiante.apellidos }} {{ estudiante.nombres }}</h1><p>{{ curso.nombre }} · {{ total }} nota{{ total|pluralize }} parcial{{ total|pluralize:"es" }}{% if not es_admin %} registradas por ti{% endif %}</p></div>
+  {% include "partials/avatar.html" with e=estudiante size="sm" %}
+</header>
+{% if periodos|length > 1 %}
+<nav class="pestanas" aria-label="Periodos">
+  <a href="?" {% if not periodo %}aria-current="page"{% endif %}>Todos</a>
+  {% for p in periodos %}<a href="?periodo={{ p.pk }}" {% if p == periodo %}aria-current="page"{% endif %}>{{ p.nombre }}</a>{% endfor %}
+</nav>
+{% endif %}
+{% for g in grupos %}
+<section class="materia-card">
+  <div class="materia-cab">
+    <h3>{{ g.materia }}</h3>
+    <span class="promedio">Promedio {{ g.promedio|floatformat:"-2" }}</span>
+  </div>
+  {% for n in g.items %}
+  <div class="parcial">
+    <div class="parcial-texto">
+      <span class="tipo">{{ n.get_tipo_display }}</span>{{ n.titulo|default:"" }}
+      <small>{{ n.periodo.nombre }} · {{ n.fecha|date:"j \d\e F"|lower }}{% if es_admin and n.registrada_por %} · por {{ n.registrada_por.get_full_name|default:n.registrada_por.username }}{% endif %}{% if n.observacion %} · {{ n.observacion }}{% endif %}</small>
+    </div>
+    <span class="nivel {{ n.desempeno }}">{{ n.desempeno }}</span>
+    <span class="parcial-nota">{{ n.valor|floatformat:"-2" }}</span>
+  </div>
+  {% endfor %}
+</section>
+{% empty %}
+<div class="vacio"><strong>Aún no hay notas parciales{% if not es_admin %} tuyas{% endif %} para {{ estudiante.nombres }}.</strong><br>Las registras desde «Calificar un curso» en tu panel.</div>
+{% endfor %}
+{% endblock %}
