@@ -61,6 +61,9 @@ def panel(request):
         _tile("observador", reverse("g_observador"), desc="Reconocimientos y anotaciones por niño"),
         _tile("tareas", reverse("g_tareas"), desc="Programa actividades por curso"),
         _tile("calificar", reverse("calificar"), desc="Nota parcial a todo el curso en una sola pantalla"),
+        _tile("ver_parciales", reverse("g_parciales"),
+              desc="Año → curso → niño: todas las notas parciales por dimensión" if es_admin
+              else "Año → curso → niño: las notas parciales que tú registraste"),
     ]
     comunicacion = [
         _tile("mensajes", reverse("mensajes"), desc="Escribe a un curso o a una familia; responden solo a ti",

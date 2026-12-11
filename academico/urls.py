@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import exportar, gestion, panel, views
+from . import exportar, gestion, panel, parciales_docente, views
 
 urlpatterns = [
     path("", views.inicio, name="inicio"),
@@ -34,6 +34,10 @@ urlpatterns = [
     path("panel/estudiantes/<int:estudiante_id>/", gestion.ficha, name="g_ficha"),
     path("panel/docentes/", gestion.docentes, name="g_docentes"),
     path("panel/docentes/<int:docente_id>/", gestion.docente_detalle, name="g_docente"),
+    path("panel/notas-parciales/", parciales_docente.cursos, name="g_parciales"),
+    path("panel/notas-parciales/curso/<int:curso_id>/", parciales_docente.curso, name="g_parciales_curso"),
+    path("panel/notas-parciales/curso/<int:curso_id>/estudiante/<int:matricula_id>/", parciales_docente.estudiante,
+         name="g_parciales_estudiante"),
     path("panel/tareas/", gestion.tareas, name="g_tareas"),
     path("panel/tareas/curso/<int:curso_id>/", gestion.tareas_curso, name="g_tareas_curso"),
     path("panel/observador/", gestion.observador, name="g_observador"),

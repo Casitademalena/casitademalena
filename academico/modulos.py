@@ -25,6 +25,7 @@ _LISTA = [
     Modulo("documentos", "Documentos del colegio", "folder", "Circulares, manual de convivencia y más"),
     # --- Módulos solo para docentes y administrativos ---
     Modulo("calificar", "Calificar un curso", "pencil", "Registra una nota parcial para todo el curso de una vez"),
+    Modulo("ver_parciales", "Ver notas parciales", "clipboard-list", "Año → curso → niño: las notas parciales que registraste"),
     Modulo("tomar_asistencia", "Tomar asistencia", "user-check", "Marca faltas, excusas y retardos del día"),
     Modulo("firma", "Mi firma", "pencil", "Tu firma en imagen: se pone sola en boletines y certificados"),
     Modulo("docentes", "Docentes", "users", "Asigna cursos, dimensiones y dirección de grupo"),
