@@ -10,8 +10,7 @@
   <p class="sub">Ingresa con tu número de cédula y tu contraseña.</p>
   <form method="post">{% csrf_token %}{% include "partials/anti_robot.html" %}
     {% if bloqueo %}<p class="errores" role="alert">{{ bloqueo }}</p>{% endif %}
-    {% if form.cuenta_cerrada %}<p class="errores" role="alert">Tu cuenta ya no está activa porque tu niño(a) terminó su paso por el colegio. Si necesitas un boletín o un certificado, comunícate con la secretaría.</p>
-    {% elif form.non_field_errors %}<p class="errores" role="alert">Cédula o contraseña incorrectas. Revisa los datos e inténtalo de nuevo.</p>{% endif %}
+    {% if form.non_field_errors %}<p class="errores" role="alert">Cédula o contraseña incorrectas. Revisa los datos e inténtalo de nuevo.</p>{% endif %}
     <div class="campo"><label for="{{ form.username.id_for_label }}">Número de cédula</label>{{ form.username }}
       <small class="ayuda">Sin puntos. El personal sin cédula registrada puede escribir su usuario.</small></div>
     <div class="campo"><label for="{{ form.password.id_for_label }}">Contraseña</label>{{ form.password }}</div>

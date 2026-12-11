@@ -75,17 +75,12 @@ Ciencias Naturales, Inglés y Sociales y los grados Cuarto a Séptimo (lo que cr
 Para empezar de cero con la demo, también puedes borrar `db.sqlite3` y correr `migrate` y `cargar_demo`.
 Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Dimensiones y áreas.
 
-## Egresados: familias que ya salen del colegio
+## Cuando un niño sale del colegio
 
-Cuando un niño sale del colegio, márcalo como **egresado** en vez de borrar nada:
-- Uno por uno: Panel → Estudiantes → curso → niño → «Marcar como egresado».
-- Al cierre del año, varios a la vez: Panel → Estudiantes → curso → «Fin de año: marcar egresados».
-
-Al marcarlo, las cuentas de sus acudientes se cierran (ya no pueden ingresar y no les llegan avisos por correo).
-Si un acudiente tiene otro niño en el colegio, su cuenta sigue abierta. Notas, boletines, pagos y certificados quedan
-guardados. En Panel → Estudiantes → «Egresados» se ve la lista y se puede **reactivar** a un niño que vuelve: las
-cuentas de su familia se reabren con la misma clave. Si se vincula a un hermanito nuevo, la cuenta también se reabre sola.
-Requiere `python manage.py migrate` (agrega dos campos; no borra nada).
+En Administración → Estudiantes → el niño, desmarca **Activo** y guarda. Las cuentas de sus acudientes se cierran
+(ya no pueden ingresar ni les llegan avisos por correo), salvo las de quienes tienen otro niño activo. No se borra nada:
+notas, boletines y pagos quedan guardados. Si el niño vuelve, marca **Activo** otra vez y sus acudientes entran con la
+misma clave. Requiere `python manage.py migrate` (agrega un campo; no borra nada).
 
 ## Años anteriores (versión 7)
 

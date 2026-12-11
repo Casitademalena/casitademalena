@@ -10,21 +10,17 @@ def normalizar_documento(valor):
     return re.sub(r"[\s.\-]", "", valor or "").upper()
 
 
-def buscar_usuario(dato):
-    """La cuenta que corresponde a lo que la persona escribió (cédula o, si no, usuario)."""
-    Usuario = get_user_model()
-    doc = normalizar_documento(dato)
-    usuario = Usuario.objects.filter(documento=doc).first() if doc else None
-    return usuario or Usuario.objects.filter(username=(dato or "").strip()).first()
-
-
 class CedulaOUsuarioBackend(ModelBackend):
     def authenticate(self, request, username=None, password=None, **kwargs):
         if username is None or password is None:
             return None
-        usuario = buscar_usuario(username)
+        Usuario = get_user_model()
+        doc = normalizar_documento(username)
+        usuario = Usuario.objects.filter(documento=doc).first() if doc else None
         if usuario is None:
-            get_user_model()().set_password(password)  # mismo tiempo de respuesta exista o no la cuenta
+            usuario = Usuario.objects.filter(username=username.strip()).first()
+        if usuario is None:
+            Usuario().set_password(password)  # mismo tiempo de respuesta exista o no la cuenta
             return None
         if usuario.check_password(password) and self.user_can_authenticate(usuario):
             return usuario

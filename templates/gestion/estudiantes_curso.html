@@ -16,20 +16,9 @@
   {% for m in matriculas %}
   <a class="fila-est" href="{% url 'g_ficha' m.estudiante.pk %}">
     {% include "partials/avatar.html" with e=m.estudiante size="sm" %}
-    <div class="nombre">{{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}{% if m.estado != "ACTIVA" %} <span class="mini">· {{ m.get_estado_display }}</span>{% endif %}{% if not m.estudiante.activo %} <span class="mini">· Egresado</span>{% endif %}</div>
+    <div class="nombre">{{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}{% if m.estado != "ACTIVA" %} <span class="mini">· {{ m.get_estado_display }}</span>{% endif %}</div>
     {% if m.observaciones_n %}<span class="progreso">{{ m.observaciones_n }} observaci{{ m.observaciones_n|pluralize:"ón,ones" }}</span>{% endif %}
   </a>
   {% empty %}<div class="fila-est">Este curso no tiene estudiantes matriculados.</div>{% endfor %}
 </div>
-{% if es_admin and activos %}
-<details class="bloque" style="margin-top:1.25rem"><summary class="bloque-cab" style="cursor:pointer"><h3>Fin de año: marcar egresados</h3></summary>
-  <form method="post" class="bloque-cuerpo">{% csrf_token %}<input type="hidden" name="accion" value="egresados">
-    <p>Marca a los niños que <strong>ya no siguen</strong> en el colegio el próximo año. Sus acudientes ya no podrán ingresar
-      (salvo los que tienen otro niño en el colegio). No se borra nada y puedes reactivarlos cuando quieras.</p>
-    <label style="display:block;margin:.4rem 0;font-weight:700"><input type="checkbox" onclick="document.querySelectorAll('input[name=estudiante]').forEach(c => c.checked = this.checked)"> Marcar todos</label>
-    {% for m in activos %}<label style="display:block;margin:.3rem 0"><input type="checkbox" name="estudiante" value="{{ m.estudiante.pk }}"> {{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}</label>{% endfor %}
-    <button class="boton peligro" type="submit" style="margin-top:.6rem">Marcar los elegidos como egresados</button>
-  </form>
-</details>
-{% endif %}
 {% endblock %}

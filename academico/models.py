@@ -150,11 +150,9 @@ class Estudiante(models.Model):
     apellidos = models.CharField(max_length=100)
     fecha_nacimiento = models.DateField()
     activo = models.BooleanField(
-        default=True, help_text="Desmárcalo cuando el niño sale del colegio (egresado). No se borra nada de su historial.",
-    )
-    fecha_salida = models.DateField(
-        "fecha de salida", null=True, blank=True,
-        help_text="Día en que se marcó como egresado. Las cuentas de sus acudientes se desactivan ese día.",
+        default=True,
+        help_text="Desmárcalo cuando el niño sale del colegio: sus acudientes ya no podrán ingresar "
+                  "(salvo los que tienen otro niño activo). No se borra nada. Márcalo otra vez y vuelven a entrar.",
     )
     foto_actualizada = models.DateTimeField(null=True, blank=True, editable=False)
 
@@ -164,10 +162,6 @@ class Estudiante(models.Model):
     @property
     def nombre_completo(self):
         return f"{self.nombres} {self.apellidos}"
-
-    @property
-    def egresado(self):
-        return not self.activo
 
     @property
     def iniciales(self):

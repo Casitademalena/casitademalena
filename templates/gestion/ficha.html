@@ -10,29 +10,12 @@
     <p>{{ curso.nombre }} · {{ curso.anio }} · {{ matricula.get_estado_display }}{% if matricula.exento_pension %} · exento de pensión{% endif %}</p>
   </div>
 </section>
-{% if not estudiante.activo %}
-<div class="aviso-suave"><strong>Egresado{% if estudiante.fecha_salida %} desde el {{ estudiante.fecha_salida|date:"j/m/Y" }}{% endif %}.</strong>
-  Ya no está en el colegio. Su historial (notas, boletines, pagos) sigue guardado.{% if es_admin %} Las cuentas de su familia están cerradas, salvo las que tienen otro niño en el colegio.
-  <form method="post" style="margin-top:.5rem">{% csrf_token %}<input type="hidden" name="accion" value="reactivar">
-    <button class="boton sec" type="submit">Reactivar (volvió al colegio)</button></form>{% endif %}
-</div>
-{% endif %}
 <div class="barra-acciones">
   <a class="boton sec" href="{% url 'g_calificar_estudiante' curso.pk matricula.pk %}">Calificar boletín</a>
   <a class="boton sec" href="{% url 'mensajes_nuevo' %}?curso={{ curso.pk }}&estudiante={{ matricula.pk }}">Escribir a la familia</a>
   {% if es_admin %}<a class="boton sec" href="{% url 'certificado_emitir' estudiante.pk %}">Certificado de estudio</a>
   <a class="boton sec" href="{% url 'admin:academico_estudiante_change' estudiante.pk %}">Editar datos y foto</a>{% endif %}
 </div>
-{% if es_admin and estudiante.activo %}
-<details class="bloque"><summary class="bloque-cab" style="cursor:pointer"><h3>Marcar como egresado (ya salió del colegio)</h3></summary>
-  <form method="post" class="bloque-cuerpo">{% csrf_token %}<input type="hidden" name="accion" value="egresado">
-    <p>Al marcarlo como egresado, sus acudientes <strong>ya no podrán ingresar</strong> a la plataforma.
-      No se borra nada: sus notas, boletines y pagos quedan guardados por si piden un certificado.
-      Si un acudiente tiene otro niño en el colegio, su cuenta sigue abierta. Puedes reactivarlo cuando quieras.</p>
-    <button class="boton peligro" type="submit">Sí, marcar a {{ estudiante.nombres }} como egresado</button>
-  </form>
-</details>
-{% endif %}
 
 <h2>Dimensiones, docentes y valoraciones</h2>
 <div class="tabla-envoltura"><table class="notas">
@@ -57,7 +40,7 @@
 
 {% if vinculos %}
 <h2>Acudientes</h2>
-<div class="lista" style="padding:.4rem 0">{% for v in vinculos %}<div class="fila-asist"><span>{{ v.acudiente }} · {{ v.get_parentesco_display }}{% if v.es_principal %} (principal){% endif %}</span><span class="ayuda">{{ v.acudiente.telefono }} {{ v.acudiente.email }}{% if not v.acudiente.is_active %} · <strong>cuenta cerrada</strong>{% endif %}</span></div>{% endfor %}</div>
+<div class="lista" style="padding:.4rem 0">{% for v in vinculos %}<div class="fila-asist"><span>{{ v.acudiente }} · {{ v.get_parentesco_display }}{% if v.es_principal %} (principal){% endif %}</span><span class="ayuda">{{ v.acudiente.telefono }} {{ v.acudiente.email }}</span></div>{% endfor %}</div>
 {% endif %}
 
 <h2 id="observador">Observador</h2>

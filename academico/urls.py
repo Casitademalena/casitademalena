@@ -31,7 +31,6 @@ urlpatterns = [
     path("panel/mi-firma/", gestion.mi_firma, name="g_mi_firma"),
     path("panel/estudiantes/", gestion.estudiantes, name="g_estudiantes"),
     path("panel/estudiantes/curso/<int:curso_id>/", gestion.estudiantes_curso, name="g_estudiantes_curso"),
-    path("panel/estudiantes/egresados/", gestion.egresados, name="g_egresados"),
     path("panel/estudiantes/<int:estudiante_id>/", gestion.ficha, name="g_ficha"),
     path("panel/docentes/", gestion.docentes, name="g_docentes"),
     path("panel/docentes/<int:docente_id>/", gestion.docente_detalle, name="g_docente"),

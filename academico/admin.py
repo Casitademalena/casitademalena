@@ -139,10 +139,9 @@ class EstudianteForm(forms.ModelForm):
 @admin.register(Estudiante)
 class EstudianteAdmin(admin.ModelAdmin):
     form = EstudianteForm
-    list_display = ("miniatura", "apellidos", "nombres", "documento", "fecha_nacimiento", "activo", "fecha_salida")
+    list_display = ("miniatura", "apellidos", "nombres", "documento", "fecha_nacimiento", "activo")
     list_display_links = ("apellidos", "nombres")
     list_filter = ("activo",)
-    actions = ("accion_egresados",)
     search_fields = ("nombres", "apellidos", "documento")
     readonly_fields = ("vista_foto",)
     fieldsets = (
@@ -173,27 +172,23 @@ class EstudianteAdmin(admin.ModelAdmin):
             obj.foto_actualizada = timezone.now()
         elif quitar:
             obj.foto_actualizada = None
-        cambio_activo = change and "activo" in form.changed_data
-        if cambio_activo:
-            obj.activo = not obj.activo  # el cambio lo hace salida.py, que también abre o cierra las cuentas
         super().save_model(request, obj, form, change)
-        if cambio_activo:
+        if change and "activo" in form.changed_data:
             from . import salida
             if obj.activo:
-                salida.marcar_egresados([obj])
+                n = salida.reabrir_cuentas(salida.acudientes_de(obj).values_list("pk", flat=True))
+                if n:
+                    self.message_user(request, f"Se reabrieron {n} cuenta(s) de acudientes: ya pueden ingresar otra vez.")
             else:
-                salida.reactivar(obj)
-            obj.refresh_from_db()
+                cerradas, siguen = salida.cerrar_cuentas(obj)
+                texto = f"Se cerraron {len(cerradas)} cuenta(s) de acudientes: ya no pueden ingresar."
+                if siguen:
+                    texto += f" {len(siguen)} sigue(n) abierta(s) porque tiene(n) otro niño activo."
+                self.message_user(request, texto + " No se borró nada del historial.")
         if archivo:
             FotoEstudiante.objects.update_or_create(estudiante=obj, defaults={"datos": procesar_foto(archivo)})
         elif quitar:
             FotoEstudiante.objects.filter(estudiante=obj).delete()
-
-    @admin.action(description="Marcar como egresados (y cerrar las cuentas de sus familias)")
-    def accion_egresados(self, request, queryset):
-        from .salida import marcar_egresados
-        n, cerradas, _ = marcar_egresados(list(queryset))
-        self.message_user(request, f"{n} niño(s) marcados como egresados; {len(cerradas)} cuenta(s) de acudientes cerradas.")
 
 
 @admin.register(Matricula)
