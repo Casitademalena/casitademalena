@@ -195,7 +195,7 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 176 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 177 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
@@ -229,8 +229,14 @@ usan la clave pública `Demo-12345-xyz`: no cargues datos reales mientras la dem
 
 Cada noche la plataforma saca una copia de **todos los datos** y la deja en una carpeta de tu Google Drive:
 
-- `copia_AAAA-MM-DD.xlsx`: un Excel con una hoja por tabla (estudiantes, notas, pagos, mensajes…), para mirar.
-  Las fotos, firmas y documentos aparecen como «(archivo de N KB)».
+- `copia_AAAA-MM-DD.xlsx`: un Excel para mirar. Las dos primeras hojas son:
+  - **Estudiantes por año**: una fila por niño y año (si estuvo varios años, aparece una vez por año), con su grado,
+    curso, datos, acudiente principal (y los demás) y las notas de cada dimensión por periodo y la final, más los promedios.
+  - **Pensiones**: una fila por niño y año, con los meses en columnas: «Pagado» (verde), «No pagado» (rojo),
+    «Exento» o vacío si ese mes no se cobra.
+
+  Después vienen las demás tablas, una por hoja, con nombres en lugar de números (p. ej. el niño y el curso de cada
+  nota). Las fotos, firmas y documentos aparecen como «(archivo de N KB)».
 - `copia_AAAA-MM-DD_completa.jsonl.gz`: la copia completa, con fotos y documentos, para restaurar la plataforma.
 
 Nunca se copian las contraseñas (ni cifradas), las sesiones abiertas ni los intentos de ingreso. Se guardan los
