@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
   <link rel="stylesheet" href="{% static 'css/impresion.css' %}">
   <script src="{% static 'js/ver-clave.js' %}" defer></script>
+  {% if user.is_authenticated %}<script src="{% static 'js/sesion.js' %}" defer></script>{% endif %}
 </head>
 <body>
   <header class="barra">
@@ -20,6 +21,8 @@
       <div class="sesion">
         <span class="nombre-sesion">{{ user.get_full_name|default:user.username }}</span>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Salir</button></form>
+        <span id="sesion-inactividad" hidden data-limite="{{ SESION_LIMITE_SEGUNDOS }}" data-estado="{% url 'sesion_estado' %}"
+              data-seguir="{% url 'sesion_seguir' %}" data-ingreso="{% url 'login' %}"></span>
       </div>
       {% endif %}
     </div>

@@ -48,6 +48,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "cuentas.middleware.InactividadMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "cuentas.middleware.CabecerasSeguridadMiddleware",
@@ -175,7 +176,10 @@ STORAGES = {
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # --- Sesiones --------------------------------------------------------------
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 7  # una semana; luego hay que volver a ingresar
+# Sin usar el portal durante este tiempo, la sesión se cierra sola (ver cuentas/middleware.py).
+# Cada clic reinicia el conteo, así que a quien está trabajando no se le cierra.
+SESION_INACTIVIDAD_MINUTOS = float(os.environ.get("SESION_INACTIVIDAD_MINUTOS", "15"))
+SESSION_COOKIE_AGE = 60 * 60 * 12  # tope absoluto de respaldo: 12 horas, aunque se use sin parar
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
 CSRF_COOKIE_HTTPONLY = True

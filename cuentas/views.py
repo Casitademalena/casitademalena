@@ -1,10 +1,13 @@
 from django.conf import settings
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
+from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.debug import sensitive_post_parameters
+from django.views.decorators.http import require_POST
 
 from . import proteccion
+from .middleware import limite_inactividad, segundos_restantes
 from .models import AutorizacionDatos
 
 MENSAJE_BLOQUEO = ("Demasiados intentos fallidos. Por seguridad el ingreso quedó bloqueado unos minutos. "
@@ -60,6 +63,12 @@ class IngresoView(AntiRobotMixin, auth_views.LoginView):
     def as_view(cls, **kwargs):
         return sensitive_post_parameters("password")(super().as_view(**kwargs))
 
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        ctx["por_inactividad"] = self.request.GET.get("inactividad") == "1"
+        ctx["minutos_inactividad"] = max(1, round(limite_inactividad() / 60))
+        return ctx
+
     def post(self, request, *args, **kwargs):
         usuario = request.POST.get("username", "")
         detenido = self.revisar_robot(request, usuario)
@@ -109,3 +118,18 @@ def consentimiento(request):
         "cuentas/consentimiento.html",
         {"error": request.method == "POST", "version": settings.VERSION_AUTORIZACION},
     )
+
+
+def estado_sesion(request):
+    """La página pregunta cuánto le queda a la sesión (no cuenta como actividad: ver InactividadMiddleware)."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"activa": False, "restante": 0})
+    return JsonResponse({"activa": True, "restante": max(segundos_restantes(request), 0)})
+
+
+@require_POST
+def seguir_conectado(request):
+    """Botón «Seguir conectado» del aviso: el paso por el middleware ya reinició el conteo."""
+    if not request.user.is_authenticated:
+        return JsonResponse({"activa": False, "restante": 0})
+    return JsonResponse({"activa": True, "restante": limite_inactividad()})
