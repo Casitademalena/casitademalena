@@ -393,3 +393,12 @@ details.devolver form { margin-top: .5rem; display: grid; gap: .4rem; min-width:
 
 /* Paginación de listas largas */
 .paginas { display: flex; gap: .75rem; align-items: center; justify-content: center; margin: 1rem 0; flex-wrap: wrap; }
+
+/* Aviso «¿Sigues ahí?» antes de cerrar la sesión por inactividad (static/js/sesion.js) */
+.aviso-sesion { position: fixed; left: 50%; bottom: 1rem; transform: translateX(-50%); z-index: 1000;
+  width: min(92vw, 30rem); background: #fff; border: 1px solid var(--azul-medio); border-radius: 12px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, .18); padding: 1rem 1.1rem; display: flex; flex-wrap: wrap;
+  align-items: center; gap: .75rem; }
+.aviso-sesion[hidden] { display: none; }
+.aviso-sesion p { margin: 0; flex: 1 1 14rem; }
+@media print { .aviso-sesion { display: none !important; } }
