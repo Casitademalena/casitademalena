@@ -265,6 +265,26 @@ class IdentidadTest(BaseTest):
         self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
         self.assertContains(self.client.get(reverse("login")), "/logo/?v=")
 
+    def test_iconos_para_favoritos_y_celular(self):
+        self.assertEqual(self.client.get(reverse("icono", args=[180])).status_code, 404)  # aún sin logo
+        self.assertNotContains(self.client.get(reverse("login")), "apple-touch-icon")
+        from .imagenes import procesar_logo
+        cfg = ConfiguracionColegio.objects.get(pk=ConfiguracionColegio.obtener().pk)
+        cfg.logo_datos, cfg.logo_actualizado = procesar_logo(BytesIO(png_bytes(tam=(600, 200)))), timezone.now()
+        cfg.save()
+        for lado in (32, 180, 192, 512):  # sin iniciar sesión
+            r = self.client.get(reverse("icono", args=[lado]))
+            self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/png"))
+            self.assertEqual(Image.open(BytesIO(r.content)).size, (lado, lado))  # cuadrado, aunque el logo es alargado
+        self.assertEqual(self.client.get(reverse("icono", args=[999])).status_code, 404)
+        r = self.client.get("/favicon.ico")
+        self.assertEqual((r.status_code, Image.open(BytesIO(r.content)).format), (200, "ICO"))
+        manifiesto = self.client.get(reverse("manifiesto")).json()
+        self.assertEqual([i["sizes"] for i in manifiesto["icons"]], ["192x192", "512x512"])
+        pagina = self.client.get(reverse("login"))
+        self.assertContains(pagina, 'rel="apple-touch-icon"')
+        self.assertContains(pagina, "/logo/icono-32.png?v=")
+
     def test_admin_sube_logo_desde_el_panel(self):
         Usuario.objects.create_superuser("root", password="x")
         self.client.force_login(Usuario.objects.get(username="root"))

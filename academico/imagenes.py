@@ -61,6 +61,31 @@ def procesar_logo(archivo):
     return salida.getvalue()
 
 
+def icono_cuadrado(logo_png, lado, formato="PNG"):
+    """Ícono para favoritos y pantalla de inicio: el logo centrado en un cuadrado blanco.
+
+    Los celulares recortan o redondean las esquinas, así que se deja un margen alrededor."""
+    with Image.open(BytesIO(logo_png)) as original:
+        logo = original.convert("RGBA")
+    caja = logo.getbbox()  # quita bordes transparentes sobrantes
+    if caja:
+        logo = logo.crop(caja)
+    margen = 0.08 if lado <= 48 else 0.12  # en los íconos pequeños cada píxel cuenta
+    util = max(1, round(lado * (1 - 2 * margen)))
+    logo.thumbnail((util, util), Image.LANCZOS)
+    if logo.width < util and logo.height < util:  # logo pequeño: se agranda hasta llenar el espacio
+        escala = util / max(logo.size)
+        logo = logo.resize((max(1, round(logo.width * escala)), max(1, round(logo.height * escala))), Image.LANCZOS)
+    fondo = Image.new("RGBA", (lado, lado), (255, 255, 255, 255))
+    fondo.alpha_composite(logo, ((lado - logo.width) // 2, (lado - logo.height) // 2))
+    salida = BytesIO()
+    if formato == "ICO":
+        fondo.save(salida, "ICO", sizes=[(16, 16), (32, 32), (48, 48)])
+    else:
+        fondo.convert("RGB").save(salida, "PNG", optimize=True)
+    return salida.getvalue()
+
+
 def procesar_firma(archivo):
     """Firma escaneada o fotografiada: fondo blanco → transparente, recortada y de máximo 600x200."""
     img = _abrir(archivo).convert("RGBA")

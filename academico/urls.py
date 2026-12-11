@@ -5,6 +5,9 @@ from . import exportar, gestion, panel, parciales_docente, views
 urlpatterns = [
     path("", views.inicio, name="inicio"),
     path("logo/", views.logo, name="logo"),
+    path("logo/icono-<int:lado>.png", views.icono, name="icono"),
+    path("favicon.ico", views.favicon, name="favicon"),
+    path("manifest.webmanifest", views.manifiesto, name="manifiesto"),
     path("foto/<int:estudiante_id>/", views.foto_estudiante, name="foto"),
     # Portal de acudientes
     path("estudiante/<int:estudiante_id>/", views.estudiante_hub, name="estudiante"),

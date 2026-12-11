@@ -8,7 +8,7 @@ from django import forms
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -114,6 +114,57 @@ def logo(request):
         raise Http404
     respuesta = HttpResponse(bytes(cfg.logo_datos), content_type="image/png")
     respuesta["Cache-Control"] = "public, max-age=86400"
+    return respuesta
+
+
+TAMANOS_ICONO = (32, 180, 192, 512)  # pestaña · iPhone/iPad · Android · Android (pantalla de bienvenida)
+_ICONOS = {}  # (fecha del logo, tamaño) → imagen ya generada; un logo nuevo cambia la clave
+
+
+def _icono(lado, formato="PNG"):
+    cfg = ConfiguracionColegio.objects.first()
+    if not cfg or not cfg.logo_datos:
+        raise Http404
+    clave = (cfg.logo_actualizado, lado, formato)
+    if clave not in _ICONOS:
+        from .imagenes import icono_cuadrado
+
+        _ICONOS.clear()  # solo se guarda el logo vigente
+        for tam in TAMANOS_ICONO:
+            _ICONOS[(cfg.logo_actualizado, tam, "PNG")] = icono_cuadrado(bytes(cfg.logo_datos), tam)
+        _ICONOS[(cfg.logo_actualizado, 48, "ICO")] = icono_cuadrado(bytes(cfg.logo_datos), 48, "ICO")
+    tipo = "image/x-icon" if formato == "ICO" else "image/png"
+    respuesta = HttpResponse(_ICONOS[clave], content_type=tipo)
+    respuesta["Cache-Control"] = "public, max-age=86400"
+    return respuesta
+
+
+def icono(request, lado):
+    """Logo en cuadrado, para favoritos y para el acceso directo en la pantalla del celular (público)."""
+    if lado not in TAMANOS_ICONO:
+        raise Http404
+    return _icono(lado)
+
+
+def favicon(request):
+    """Algunos navegadores piden /favicon.ico por su cuenta, sin mirar la página."""
+    return _icono(48, "ICO")
+
+
+def manifiesto(request):
+    """Datos para «Agregar a la pantalla de inicio» en Android: nombre e íconos del colegio."""
+    cfg = ConfiguracionColegio.obtener()
+    datos = {"name": cfg.nombre, "short_name": "La Casita", "start_url": "/", "display": "browser",
+             "background_color": "#ffffff", "theme_color": "#1f4e9c", "lang": "es"}
+    if cfg.tiene_logo:
+        v = int(cfg.logo_actualizado.timestamp())
+        datos["icons"] = [
+            {"src": f"{reverse('icono', args=[tam])}?v={v}", "sizes": f"{tam}x{tam}", "type": "image/png", "purpose": "any"}
+            for tam in (192, 512)
+        ]
+    respuesta = JsonResponse(datos, json_dumps_params={"ensure_ascii": False})
+    respuesta["Content-Type"] = "application/manifest+json"
+    respuesta["Cache-Control"] = "public, max-age=3600"
     return respuesta
 
 

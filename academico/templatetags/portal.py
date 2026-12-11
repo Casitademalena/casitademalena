@@ -37,6 +37,13 @@ def logo_url(config):
     return f"{reverse('logo')}?v={int(config.logo_actualizado.timestamp())}"
 
 
+@register.simple_tag
+def icono_url(config, lado):
+    if not config.tiene_logo:
+        return ""
+    return f"{reverse('icono', args=[lado])}?v={int(config.logo_actualizado.timestamp())}"
+
+
 _FIRMAS = {}  # (usuario, fecha de la firma) → imagen ya codificada; una firma nueva cambia la clave
 
 

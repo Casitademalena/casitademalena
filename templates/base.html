@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
   <title>{% block titulo %}Portal{% endblock %} · {{ COLEGIO.nombre }}</title>
+  {% include "partials/iconos.html" %}
   <link rel="stylesheet" href="{% static 'css/portal.css' %}">
   <link rel="stylesheet" href="{% static 'css/impresion.css' %}">
   <script src="{% static 'js/ver-clave.js' %}" defer></script>

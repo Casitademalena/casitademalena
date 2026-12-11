@@ -1,6 +1,7 @@
 {% extends "admin/base.html" %}{% load portal static %}
 {% block title %}{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ COLEGIO.nombre }}{% endblock %}
 {% block extrastyle %}{{ block.super }}
+{% include "partials/iconos.html" %}
 <style>
   :root, html[data-theme="light"], html[data-theme="dark"] {
     --primary: #dbe7f7; --secondary: #1f4e9c; --accent: #fdf0f2;
