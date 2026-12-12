@@ -149,7 +149,8 @@ class BoletinDescriptivoTest(Base):
         self.assertContains(r, "Promovida al grado Primero.")
         self.assertContains(r, "Propósito: Dimensión Cognitiva")
         self.assertContains(r, "Cuenta hasta 100")
-        self.assertContains(r, "Decreto 1411 de 2022")
+        self.assertContains(r, "Resolución No. 1679 de 2026")
+        self.assertNotContains(r, "Decreto 1411")
         self.assertNotContains(r, "Escala de valores")  # sin notas numéricas
         self.assertNotContains(r, "BORRADOR")
         self.client.logout()
@@ -270,7 +271,7 @@ class BoletinDescriptivoTest(Base):
         r = self.client.get(reverse("boletines", args=[self.ana.pk]) + f"?periodo={self.p1.pk}")
         self.assertContains(r, "Logro viejo")
         self.assertContains(r, "Escala de valores")
-        self.assertNotContains(r, "Decreto 1411")
+        self.assertNotContains(r, "1679 de 2026")
         self.entrar("prof")
         r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={self.p1.pk}")
         self.assertContains(r, "formato anterior")

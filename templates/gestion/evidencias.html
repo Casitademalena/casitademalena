@@ -4,7 +4,7 @@
 <nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}?anio={{ curso.anio_id }}">Boletines {{ curso.anio }}</a><span>›</span><a href="{% url 'g_boletines_curso' curso.pk %}{% if periodo_q %}?periodo={{ periodo_q }}{% endif %}">{{ curso.nombre }}</a><span>›</span><span>Propósitos y evidencias</span></nav>
 <header class="cab-modulo mod-boletines">
   <span class="cab-icono">{% icono "layers" %}</span>
-  <div class="cab-texto"><h1>Propósitos y evidencias · {{ curso.nombre }} · {{ curso.anio }}</h1><p>Las evidencias de aprendizaje son las mismas en los 4 periodos del año. Los docentes las califican «Logrado» o «En proceso» (Decreto 1411 de 2022).</p></div>
+  <div class="cab-texto"><h1>Propósitos y evidencias · {{ curso.nombre }} · {{ curso.anio }}</h1><p>Las evidencias de aprendizaje son las mismas en los 4 periodos del año. Los docentes las califican «Logrado» o «En proceso».</p></div>
 </header>
 {% if not puede_editar %}<div class="aviso"><strong>Solo consulta.</strong> La rectoría o la secretaría crean y editan los propósitos y sus evidencias.</div>{% endif %}
 

@@ -1,7 +1,7 @@
 """
 Arma el boletín de un estudiante.
 
-Formato actual (Decreto 1411 de 2022): propósitos → evidencias de aprendizaje, cada una «Logrado» o «En proceso».
+Formato actual: propósitos → evidencias de aprendizaje, cada una «Logrado» o «En proceso».
 El propósito no se califica.
 
 Formato anterior (dimensiones → logros con valoración de 0 a 100): los boletines que se diligenciaron así se siguen

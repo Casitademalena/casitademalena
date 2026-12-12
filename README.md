@@ -32,7 +32,7 @@ python manage.py runserver
 Mientras esa variable esté puesta (en esa ventana), todo trabaja sobre `demo.sqlite3`. Cierra la ventana o quita la
 variable para volver a tu base real. `python manage.py cargar_demo --por-curso 25` crea cursos de 25 niños (para pruebas de carga).
 
-## Versión 8: propósitos y evidencias de aprendizaje (Decreto 1411 de 2022)
+## Versión 8: propósitos y evidencias de aprendizaje
 
 - Los boletines ya no se organizan por **dimensiones y logros** sino por **propósitos** con sus **evidencias de aprendizaje**.
   Cada evidencia se califica **Logrado** o **En proceso** (sin notas numéricas). El propósito no se califica.
@@ -42,7 +42,7 @@ variable para volver a tu base real. `python manage.py cargar_demo --por-curso 2
   (y escribir propósitos nuevos, uno por línea).
 - El **director(a) de grupo** ve en cada niño todos los propósitos y evidencias del curso, aunque no los tenga asignados
   y aunque aún no estén calificados, antes de firmar y enviar. Solo califica los suyos.
-- El boletín cita el **Decreto 1411 de 2022** en lugar de la resolución (los certificados siguen mostrando la resolución).
+- El encabezado del boletín cita: «Resolución de Funcionamiento No. N. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca» (se cambia en `academico/models.py`, `NORMA_BOLETIN`). Los certificados siguen mostrando la resolución de «Datos del colegio».
 - Se retiraron los módulos de **notas parciales** («Notas parciales» de las familias, «Calificar un curso» y
   «Ver notas parciales» del panel).
 
@@ -155,7 +155,7 @@ todos sus propósitos con el docente que los califica.
 
 | Módulo | Acudiente | Docente | Administrativo |
 |---|---|---|---|
-| Boletín (propósitos → evidencias de aprendizaje: Logrado / En proceso, Decreto 1411 de 2022, asistencia, observaciones, firmas, código de verificación) | ve los periodos publicados e imprime/guarda PDF | califica las evidencias de sus propósitos; el director(a) ve todo el boletín del curso | crea propósitos y evidencias; todo; imprime los boletines del curso |
+| Boletín (propósitos → evidencias de aprendizaje: Logrado / En proceso, resoluciones del colegio, asistencia, observaciones, firmas, código de verificación) | ve los periodos publicados e imprime/guarda PDF | califica las evidencias de sus propósitos; el director(a) ve todo el boletín del curso | crea propósitos y evidencias; todo; imprime los boletines del curso |
 | Docentes | — | — | lista de docentes → marca sus propósitos por curso y la dirección de grupo |
 | Estudiantes (ficha) | — | ficha de los niños de sus cursos | ficha completa con acudientes y pensiones |
 | Mensajería | lee y responde **solo a quien le escribió** | escribe a todo el curso o a familias escogidas | igual, y a todos los cursos |

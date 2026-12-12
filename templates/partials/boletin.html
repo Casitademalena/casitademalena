@@ -6,7 +6,8 @@
       <strong>{{ COLEGIO.nombre }}</strong>
       {% if COLEGIO.lema %}<em>{{ COLEGIO.lema }}</em>{% endif %}
       <span>{% if COLEGIO.telefono %}{{ COLEGIO.telefono }} – {% endif %}{{ COLEGIO.direccion }}{% if COLEGIO.ciudad %} · {{ COLEGIO.ciudad }}{% endif %}</span>
-      <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}{% if inf.formato == "anterior" %}{% if COLEGIO.resolucion %} · Resolución {{ COLEGIO.resolucion }}{% endif %}{% else %} · {{ inf.norma }}{% endif %}</span>
+      <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}{% if inf.formato == "anterior" and COLEGIO.resolucion %} · Resolución {{ COLEGIO.resolucion }}{% endif %}</span>
+      {% if inf.formato != "anterior" %}<span>{{ inf.norma }}</span>{% endif %}
     </div>
   </header>
   <div class="bol-datos">
@@ -62,7 +63,7 @@
     </table>
   </div>
   {% if inf.formato == "anterior" %}<p class="bol-escala"><strong>Escala de valores:</strong> {{ inf.escala }}</p>
-  {% else %}<p class="bol-escala"><strong>Valoración:</strong> cada evidencia de aprendizaje se valora como «Logrado» o «En proceso», conforme al {{ inf.norma }}.</p>{% endif %}
+  {% else %}<p class="bol-escala"><strong>Valoración:</strong> cada evidencia de aprendizaje se valora como «Logrado» o «En proceso».</p>{% endif %}
   {% if not inf.informe.aprobado %}<p class="bol-borrador">BORRADOR · {{ inf.informe.get_estado_display }} · no es un boletín oficial</p>{% endif %}
   <div class="bol-firmas">
     <div>{% if inf.firma_rector.tiene_firma %}<img class="bol-firma" src="{% firma_src inf.firma_rector %}" alt="">{% endif %}<span class="linea"></span>

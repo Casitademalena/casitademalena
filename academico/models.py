@@ -741,9 +741,12 @@ class CalificacionLogro(models.Model):
 
 
 # ======================================================================
-#  Propósitos y evidencias de aprendizaje (Decreto 1411 de 2022)
+#  Propósitos y evidencias de aprendizaje
 # ======================================================================
-NORMA_BOLETIN = "Decreto 1411 de 2022"
+# Resoluciones que cita el boletín (formato actual) en el encabezado.
+NORMA_BOLETIN = (
+    "Resolución de Funcionamiento No. N. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca"
+)
 
 
 class EvidenciaAprendizaje(models.Model):
