@@ -2,11 +2,12 @@
 Arma el boletín de un estudiante: propósitos → evidencias de aprendizaje, cada una «Logrado» o «En proceso».
 El propósito no se califica.
 """
+import base64
 from collections import defaultdict
 
 from .models import (
     AsignacionDocente, Asistencia, CalificacionEvidencia, EvidenciaAprendizaje, InformePeriodo, Materia, Matricula,
-    NORMA_BOLETIN,
+    ENTIDAD_BOLETIN, FotoEstudiante, NORMA_BOLETIN,
 )
 
 VALORES = dict(CalificacionEvidencia.Valor.choices)
@@ -95,6 +96,10 @@ def construir_varios(matriculas, periodo, periodos):
     informes = informes_de(matriculas, periodo)
     nuevas = matriculas
     nuevos = {}
+    # La foto va dentro del boletín (también al imprimir o guardar en PDF): no depende de otro enlace.
+    fotos = {est_id: "data:image/jpeg;base64," + base64.b64encode(bytes(datos)).decode()
+             for est_id, datos in FotoEstudiante.objects.filter(
+                 estudiante_id__in=[m.estudiante_id for m in matriculas]).values_list("estudiante_id", "datos")}
     if nuevas:
         asignados = {a.materia_id: a.docente for a in AsignacionDocente.objects.filter(curso=curso).select_related("docente", "materia")}
         evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso).select_related("materia")
@@ -122,6 +127,7 @@ def construir_varios(matriculas, periodo, periodos):
                 g["logradas"] = sum(1 for e in g["evidencias"] if e["valor"] == "LOGRADO")
                 g["total"] = len(g["evidencias"])
             nuevos[matricula.pk] = _comunes(informes[matricula.pk], curso, matricula, periodo, asistencias) | {
-                "propositos": propositos, "norma": NORMA_BOLETIN,
+                "propositos": propositos, "norma": NORMA_BOLETIN, "entidad": ENTIDAD_BOLETIN,
+                "foto": fotos.get(matricula.estudiante_id),
             }
     return [nuevos[m.pk] for m in matriculas]

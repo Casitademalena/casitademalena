@@ -6,7 +6,7 @@
   {% include "partials/avatar.html" with e=estudiante size="lg" %}
   <div>
     <h1>{{ estudiante.nombre_completo }}</h1>
-    <p>{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }} · nació el {{ estudiante.fecha_nacimiento|date:"j/m/Y" }}</p>
+    <p>{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }} · nació el {{ estudiante.fecha_nacimiento|date:"j/m/Y" }} · {{ estudiante.nacionalidad }}</p>
     <p>{{ curso.nombre }} · {{ curso.anio }} · {{ matricula.get_estado_display }}{% if matricula.exento_pension %} · exento de pensión{% endif %}</p>
   </div>
 </section>

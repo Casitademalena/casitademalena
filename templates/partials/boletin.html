@@ -8,9 +8,11 @@
       <span>{% if COLEGIO.telefono %}{{ COLEGIO.telefono }} – {% endif %}{{ COLEGIO.direccion }}{% if COLEGIO.ciudad %} · {{ COLEGIO.ciudad }}{% endif %}</span>
       <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}</span>
       <span>{{ inf.norma }}</span>
+      <span class="sin-corte">{{ inf.entidad }}</span>
     </div>
   </header>
   <div class="bol-datos">
+    {% if inf.foto %}<img class="bol-foto" src="{{ inf.foto }}" alt="Foto de {{ inf.estudiante.nombres }}">{% endif %}
     <div><strong>Boletín descriptivo</strong><br>Año lectivo {{ inf.curso.anio }} · {{ inf.periodo.nombre }}</div>
     <div>{{ inf.curso.nombre }} – {{ inf.curso.get_jornada_display }} – {{ inf.curso.sede }}<br>Estudiante: <strong>{{ inf.estudiante.apellidos|upper }} {{ inf.estudiante.nombres|upper }}</strong></div>
   </div>

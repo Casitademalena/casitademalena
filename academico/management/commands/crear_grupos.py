@@ -23,6 +23,7 @@ class Command(BaseCommand):
             todas += list(perms(m, ["add", "change", "view"]))
         todas += list(perms("autorizaciondatos", ["view"]))
         todas += list(perms("usuario", ["add", "change", "view"]))
+        todas += list(perms("personaautorizada", ["add", "change", "delete", "view"]))
         todas += list(perms("configuracioncolegio", ["change", "view"]))
         todas += list(perms("exportacionlog", ["view"]))
         todas += list(perms("registropago", ["view"]))

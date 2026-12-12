@@ -3,6 +3,7 @@
 <dl class="datos" style="display:grid;grid-template-columns:max-content 1fr;gap:.6rem 1.5rem;background:#fff;border:1px solid var(--linea);border-radius:14px;padding:1.2rem 1.4rem;margin:0">
   <dt class="ayuda">Documento</dt><dd style="margin:0">{{ estudiante.get_tipo_documento_display }} {{ estudiante.documento }}</dd>
   <dt class="ayuda">Fecha de nacimiento</dt><dd style="margin:0">{{ estudiante.fecha_nacimiento|date:"j \d\e F \d\e Y"|lower }}</dd>
+  <dt class="ayuda">Nacionalidad</dt><dd style="margin:0">{{ estudiante.nacionalidad }}</dd>
   {% if matricula %}
   <dt class="ayuda">Curso</dt><dd style="margin:0">{{ matricula.curso.nombre }} · {{ matricula.curso.anio }}</dd>
   <dt class="ayuda">Director de grupo</dt><dd style="margin:0">{{ matricula.curso.director|default:"Por asignar" }}</dd>

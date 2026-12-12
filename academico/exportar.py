@@ -96,17 +96,17 @@ def _listado(anio, periodo, curso):
         )
     )
     encabezados = [
-        "Curso", "Apellidos", "Nombres", "Tipo documento", "Documento", "Fecha de nacimiento",
-        "Acudiente principal", "Parentesco", "Teléfono acudiente", "Correo acudiente",
+        "Curso", "Apellidos", "Nombres", "Tipo documento", "Documento", "Fecha de nacimiento", "Nacionalidad",
+        "Acudiente principal", "Parentesco", "Teléfono acudiente", "Correo acudiente", "Dirección de residencia",
     ]
     filas = []
     for m in matriculas:
         e = m.estudiante
         v = e.vinculos_activos[0] if e.vinculos_activos else None
         filas.append([
-            m.curso.nombre, e.apellidos, e.nombres, e.get_tipo_documento_display(), e.documento, e.fecha_nacimiento,
+            m.curso.nombre, e.apellidos, e.nombres, e.get_tipo_documento_display(), e.documento, e.fecha_nacimiento, e.nacionalidad,
             str(v.acudiente) if v else "", v.get_parentesco_display() if v else "",
-            v.acudiente.telefono if v else "", v.acudiente.email if v else "",
+            v.acudiente.telefono if v else "", v.acudiente.email if v else "", v.acudiente.direccion if v else "",
         ])
     return encabezados, filas
 

@@ -32,6 +32,22 @@ python manage.py runserver
 Mientras esa variable esté puesta (en esa ventana), todo trabaja sobre `demo.sqlite3`. Cierra la ventana o quita la
 variable para volver a tu base real. `python manage.py cargar_demo --por-curso 25` crea cursos de 25 niños (para pruebas de carga).
 
+## Versión 9: módulo de cursos, personas autorizadas y foto en el boletín
+
+- **Cursos** (Panel → Administración, solo rectoría y secretaría): por año, crear un curso, cambiar sus datos, marcar
+  sus propósitos y **agregar o quitar niños**. Si el niño ya tiene calificaciones, asistencia o pagos en el curso, al
+  quitarlo queda «Retirado» y se conserva su historial. Reemplaza al antiguo módulo «Cursos y periodos»; los periodos
+  se ajustan desde el botón «Periodos del año».
+- Se quitó del módulo de boletines el botón «Copiar cursos, propósitos y evidencias a otro año».
+- **Boletín**: sale la foto del niño y «Secretaría de Educación de Floridablanca» va en su propio renglón, sin partirse.
+- **Prematrícula**: el colegio llega hasta Transición, así que los niños de Transición no tienen aviso ni módulo de
+  prematrícula para el año siguiente. Los demás solo pueden pedir grados posteriores al actual.
+- **Nacionalidad** del niño (ficha, datos que ven las familias, Excel y copia de seguridad).
+- **Acudientes**: dirección de residencia, contacto de emergencia y personas autorizadas para recoger a los niños
+  (Usuarios → acudiente).
+- **Personas autorizadas** (Panel → Académico): cada docente ve, por curso, los acudientes, el contacto de emergencia
+  y las personas autorizadas para recoger a cada niño.
+
 ## Versión 8: propósitos y evidencias de aprendizaje
 
 - Los boletines ya no se organizan por **dimensiones y logros** sino por **propósitos** con sus **evidencias de aprendizaje**.
@@ -218,7 +234,7 @@ todos sus propósitos con el docente que los califica.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 175 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 185 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway

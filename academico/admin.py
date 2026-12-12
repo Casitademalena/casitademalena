@@ -246,14 +246,9 @@ class CursoAdmin(admin.ModelAdmin):
             agregar_evidencias(curso, m, evidencias)
         # Si se escribió una evidencia de un propósito que no estaba marcado, el propósito entra al curso.
         elegidos |= set(EvidenciaAprendizaje.objects.filter(curso=curso).values_list("materia_id", flat=True))
-        actuales = {a.materia_id: a for a in AsignacionDocente.objects.filter(curso=curso)}
-        for materia_id in elegidos - set(actuales):
-            AsignacionDocente.objects.create(curso=curso, materia_id=materia_id, docente=docente)
-        for materia_id in set(actuales) - elegidos:
-            if CalificacionEvidencia.objects.filter(matricula__curso=curso, evidencia__materia_id=materia_id).exists():
-                self.message_user(request, f"«{actuales[materia_id].materia}» ya tiene calificaciones en este curso y se dejó.", messages.WARNING)
-            else:
-                actuales[materia_id].delete()
+        from .cursos import sincronizar_propositos
+        for nombre in sincronizar_propositos(curso, elegidos, docente):
+            self.message_user(request, f"«{nombre}» ya tiene calificaciones en este curso y se dejó.", messages.WARNING)
 
 
 class PropositoForm(forms.ModelForm):
@@ -363,7 +358,7 @@ class EstudianteForm(forms.ModelForm):
 
     class Meta:
         model = Estudiante
-        fields = ("tipo_documento", "documento", "nombres", "apellidos", "fecha_nacimiento", "activo")
+        fields = ("tipo_documento", "documento", "nombres", "apellidos", "fecha_nacimiento", "nacionalidad", "activo")
 
     def clean_foto(self):
         return _validar_imagen(self.cleaned_data.get("foto"))
@@ -378,7 +373,7 @@ class EstudianteAdmin(admin.ModelAdmin):
     search_fields = ("nombres", "apellidos", "documento")
     readonly_fields = ("vista_foto",)
     fieldsets = (
-        ("Datos del estudiante", {"fields": ("tipo_documento", "documento", "nombres", "apellidos", "fecha_nacimiento", "activo")}),
+        ("Datos del estudiante", {"fields": ("tipo_documento", "documento", "nombres", "apellidos", "fecha_nacimiento", "nacionalidad", "activo")}),
         ("Foto de perfil", {"fields": ("vista_foto", "foto", "quitar_foto"),
                             "description": "Los acudientes vinculados verán esta foto en el círculo de perfil. No tiene enlace público."}),
     )

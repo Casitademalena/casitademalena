@@ -1,7 +1,20 @@
 from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
-from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, Usuario
+from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, PersonaAutorizada, Usuario
+
+
+class PersonaAutorizadaInline(admin.TabularInline):
+    model = PersonaAutorizada
+    fields = ("nombre", "documento", "parentesco", "telefono")
+    extra = 2
+    verbose_name_plural = "Personas autorizadas para recoger a los niños (solo acudientes)"
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if campo is not None:
+            campo.widget.attrs["size"] = 28 if db_field.name == "nombre" else 14
+        return campo
 
 
 @admin.register(Usuario)
@@ -11,7 +24,13 @@ class UsuarioAdmin(UserAdmin):
     search_fields = ("username", "first_name", "last_name", "documento", "email")
     fieldsets = UserAdmin.fieldsets + (
         ("Datos del colegio", {"fields": ("rol", "tipo_documento", "documento", "telefono")}),
+        ("Familia (solo acudientes)", {
+            "fields": ("direccion", "emergencia_nombre", "emergencia_parentesco", "emergencia_telefono"),
+            "description": "Dirección de residencia y contacto de emergencia. Abajo, las personas autorizadas para "
+                           "recoger a los niños (los docentes del curso las ven en su panel).",
+        }),
     )
+    inlines = [PersonaAutorizadaInline]
     # Campos que solo un superusuario puede tocar (evita que alguien se dé más poderes a sí mismo).
     SOLO_SUPERUSUARIO = ("is_superuser", "is_staff", "groups", "user_permissions")
 
@@ -42,6 +61,11 @@ class UsuarioAdmin(UserAdmin):
             "Datos del colegio",
             {"fields": ("first_name", "last_name", "email", "rol", "tipo_documento", "documento", "telefono")},
         ),
+        ("Familia (solo acudientes)", {
+            "fields": ("direccion", "emergencia_nombre", "emergencia_parentesco", "emergencia_telefono"),
+            "description": "Dirección de residencia y contacto de emergencia. Abajo, las personas autorizadas para "
+                           "recoger a los niños (los docentes del curso las ven en su panel).",
+        }),
     )
 
 

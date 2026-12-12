@@ -66,6 +66,12 @@ def _hijo(request, estudiante_id, modulo, exigir_notas=False):
     }
 
 
+def sigue_el_proximo_anio(matricula):
+    """El colegio llega hasta Transición: quien está en el último grado no tiene prematrícula para el año siguiente."""
+    grado = matricula.curso.grado if matricula else None
+    return grado is None or grado.siguiente() is not None
+
+
 def anio_prematricula():
     return AnioLectivo.objects.filter(prematricula_abierta=True).order_by("-nombre").first()
 
@@ -175,7 +181,8 @@ def inicio(request):
         con_solicitud = set(
             Prematricula.objects.filter(anio=anio, estudiante__in=[h["estudiante"] for h in hijos]).values_list("estudiante_id", flat=True)
         )
-        avisos = [h for h in hijos if h["vinculo"].es_principal and h["estudiante"].pk not in con_solicitud]
+        avisos = [h for h in hijos if h["vinculo"].es_principal and h["estudiante"].pk not in con_solicitud
+                  and sigue_el_proximo_anio(h["matricula"])]
     from mensajes.servicio import no_leidos
     from pagos.servicio import avisos_acudiente
     principales = {v.estudiante_id for v in vinculos if v.es_principal}
@@ -206,8 +213,8 @@ def estudiante_hub(request, estudiante_id):
     if nuevas:
         insignias["observador"] = f"{nuevas} por revisar"
     anio = anio_prematricula()
-    if anio:
-        pre = Prematricula.objects.filter(estudiante=est, anio=anio).first()
+    pre = Prematricula.objects.filter(estudiante=est, anio=anio).first() if anio else None
+    if anio and (pre or sigue_el_proximo_anio(mat)):
         insignias["prematricula"] = pre.get_estado_display() if pre else "Abierta"
 
     from mensajes.servicio import con_no_leidos, hilos_de
@@ -221,7 +228,9 @@ def estudiante_hub(request, estudiante_id):
             insignias["pagos"] = f"{len(debe)} {'mes' if len(debe) == 1 else 'meses'} pendiente{'s' if len(debe) > 1 else ''}"
 
     claves = ["boletines"] if vinculo.puede_ver_notas else []
-    claves += ["mensajes", "tareas", "observador", "asistencia", "pagos", "certificados", "prematricula", "datos"]
+    claves += ["mensajes", "tareas", "observador", "asistencia", "pagos", "certificados"]
+    claves += ["prematricula"] if sigue_el_proximo_anio(mat) or pre else []
+    claves += ["datos"]
     urls = {"mensajes": reverse("mensajes") + f"?estudiante={est.pk}", "pagos": reverse("pagos_estudiante", args=[est.pk]),
             "certificados": reverse("certificados_estudiante", args=[est.pk])}
     modulos = [{"modulo": MODULOS[c], "insignia": insignias.get(c), "url": urls.get(c) or reverse(c, args=[est.pk])} for c in claves]
@@ -376,6 +385,11 @@ class PrematriculaForm(forms.Form):
         required=False, label="Comentarios (opcional)", widget=forms.Textarea(attrs={"rows": 3}),
     )
 
+    def __init__(self, *args, grado_actual=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        if grado_actual:  # solo los grados que siguen
+            self.fields["grado"].queryset = Grado.objects.filter(orden__gt=grado_actual.orden)
+
     def clean(self):
         datos = super().clean()
         if datos.get("decision") == Prematricula.Decision.CONTINUA and not datos.get("grado"):
@@ -391,14 +405,17 @@ def prematricula(request, estudiante_id):
     existente = Prematricula.objects.filter(estudiante=est, anio=anio).first() if anio else (
         Prematricula.objects.filter(estudiante=est).select_related("anio", "grado").first()
     )
-    puede_editar = bool(anio) and vinculo.es_principal and (existente is None or existente.estado == Prematricula.Estado.SOLICITADA)
+    ultimo_grado = not sigue_el_proximo_anio(mat)
+    grado_actual = mat.curso.grado if mat else None
+    puede_editar = (bool(anio) and vinculo.es_principal and not ultimo_grado
+                    and (existente is None or existente.estado == Prematricula.Estado.SOLICITADA))
 
     if request.method == "POST" and puede_editar:
         if request.POST.get("accion") == "cancelar" and existente:
             existente.delete()
             messages.success(request, "Cancelaste la solicitud. Puedes enviar una nueva mientras la prematrícula esté abierta.")
             return redirect("prematricula", estudiante_id=est.pk)
-        form = PrematriculaForm(request.POST)
+        form = PrematriculaForm(request.POST, grado_actual=grado_actual)
         if form.is_valid():
             d = form.cleaned_data
             continua = d["decision"] == Prematricula.Decision.CONTINUA
@@ -415,7 +432,8 @@ def prematricula(request, estudiante_id):
             inicial = {"decision": existente.decision, "grado": existente.grado_id, "comentarios": existente.comentarios}
         elif mat and mat.curso.grado and mat.curso.grado.siguiente():
             inicial = {"decision": Prematricula.Decision.CONTINUA, "grado": mat.curso.grado.siguiente().pk}
-        form = PrematriculaForm(initial=inicial)
+        form = PrematriculaForm(initial=inicial, grado_actual=grado_actual)
 
-    ctx.update(form=form, anio=anio, existente=existente, puede_editar=puede_editar, es_principal=vinculo.es_principal)
+    ctx.update(form=form, anio=anio, existente=existente, puede_editar=puede_editar, es_principal=vinculo.es_principal,
+               ultimo_grado=ultimo_grado)
     return render(request, "academico/prematricula.html", ctx)

@@ -151,6 +151,7 @@ class Estudiante(models.Model):
     nombres = models.CharField(max_length=100)
     apellidos = models.CharField(max_length=100)
     fecha_nacimiento = models.DateField()
+    nacionalidad = models.CharField(max_length=60, default="Colombiana", blank=True)
     activo = models.BooleanField(
         default=True,
         help_text="Desmárcalo cuando el niño sale del colegio: sus acudientes ya no podrán ingresar "
@@ -481,9 +482,9 @@ class Prematricula(models.Model):
 #  Propósitos y evidencias de aprendizaje
 # ======================================================================
 # Resoluciones que cita el boletín (formato actual) en el encabezado.
-NORMA_BOLETIN = (
-    "Resolución de Funcionamiento No. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca"
-)
+NORMA_BOLETIN = "Resolución de Funcionamiento No. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026."
+# Va en su propio renglón del encabezado del boletín, sin partirse.
+ENTIDAD_BOLETIN = "Secretaría de Educación de Floridablanca"
 
 
 class EvidenciaAprendizaje(models.Model):

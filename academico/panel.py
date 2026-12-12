@@ -60,6 +60,7 @@ def panel(request):
         _tile("tomar_asistencia", reverse("g_asistencia"), desc="Marca faltas, excusas y retardos del día"),
         _tile("observador", reverse("g_observador"), desc="Reconocimientos y anotaciones por niño"),
         _tile("tareas", reverse("g_tareas"), desc="Programa actividades por curso"),
+        _tile("autorizados", reverse("g_autorizados"), desc="Quién puede recoger a cada niño de tus cursos y a quién llamar"),
     ]
     comunicacion = [
         _tile("mensajes", reverse("mensajes"), desc="Escribe a un curso o a una familia; responden solo a ti",
@@ -90,8 +91,7 @@ def panel(request):
         gestion = [_tile("docentes", reverse("g_docentes"))]
         if u.has_perm("cuentas.view_usuario"):
             gestion.append(_tile("usuarios", reverse("admin:cuentas_usuario_changelist"), desc="Crea cuentas de acudientes, docentes y administrativos"))
-        if puede("view", "curso"):
-            gestion.append(_tile("estructura", _admin("curso"), desc="Años, grados, cursos, propósitos y periodos"))
+        gestion.insert(0, _tile("cursos", reverse("g_cursos")))
         gestion.append(_tile("exportar", reverse("exportar")))
         if puede("change", "configuracioncolegio"):
             gestion.append(_tile("configuracion", _admin("configuracioncolegio"), titulo="Datos del colegio", desc="Logo, NIT, DANE, rector(a): salen en boletines y certificados"))

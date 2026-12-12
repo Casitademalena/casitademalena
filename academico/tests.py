@@ -186,7 +186,7 @@ class ExportarTest(BaseTest):
         filas = self._abrir(r)
         self.assertEqual(len(filas), 3)  # encabezado + 2 estudiantes
         ana = next(f for f in filas if f[2] == "Ana")
-        self.assertEqual(ana[6], "Papa")  # acudiente principal
+        self.assertEqual(ana[7], "Papa")  # acudiente principal
         log = ExportacionLog.objects.get()
         self.assertEqual((log.tipo, log.filas, log.usuario.username), ("listado", 2, "sec"))
 

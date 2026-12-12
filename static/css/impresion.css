@@ -9,7 +9,9 @@ body.impresion { background: #f3f4f6; }
 .bol-colegio strong { font-size: 1.35em; color: var(--azul); letter-spacing: .02em; }
 .bol-colegio em { color: var(--rojo); }
 .bol-colegio span { color: var(--suave); font-size: .92em; }
-.bol-datos { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.bol-colegio .sin-corte { white-space: nowrap; }
+.bol-foto { width: 78px; height: 78px; object-fit: cover; border-radius: 8px; border: 2px solid var(--azul); flex: none; }
+.bol-datos { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .bol-tabla { width: 100%; border-collapse: collapse; }
 .bol-tabla th, .bol-tabla td { border: 1px solid #cfd6e3; padding: 4px 6px; vertical-align: top; text-align: left; }
 .bol-tabla th { background: var(--azul); color: #fff; font-size: .9em; }

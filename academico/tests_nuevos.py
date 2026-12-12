@@ -16,7 +16,7 @@ from pagos.models import ConfiguracionPension, Pago
 
 from .models import (
     AnioLectivo, AsignacionDocente, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
-    Grado, InformePeriodo, Materia, Matricula, Periodo, Vinculo,
+    Grado, InformePeriodo, Materia, Matricula, Periodo, Prematricula, Vinculo,
 )
 
 
@@ -273,26 +273,131 @@ class BoletinDescriptivoTest(Base):
         self.assertContains(r, "Boletín descriptivo", count=2)
 
 
-class CopiarAnioTest(Base):
-    def test_copia_cursos_propositos_y_evidencias_sin_sobrescribir(self):
-        nuevo = AnioLectivo.objects.create(nombre="2027")
-        ya = Curso.objects.create(anio=nuevo, nombre="Transición A", grado=self.grado)
-        EvidenciaAprendizaje.objects.create(curso=ya, materia=self.cog, texto="Propia del 2027")
-        self.entrar("sec")
-        self.client.post(reverse("g_copiar_anio"), {"origen": self.anio.pk, "destino": nuevo.pk})
-        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=ya, materia=self.cog).values_list("texto", flat=True)),
-                         ["Propia del 2027"])  # no se tocó
-        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=ya, materia=self.ing).values_list("texto", flat=True)),
-                         ["Says hello and goodbye"])  # el propósito sin evidencias propias sí se copió
-        self.assertTrue(Curso.objects.filter(anio=nuevo, nombre="Jardín A").exists())
-        self.assertEqual(AsignacionDocente.objects.get(curso=ya, materia=self.ing).docente, self.prof2)
-        self.assertEqual(Periodo.objects.filter(anio=nuevo).count(), 4)
-        self.assertFalse(Matricula.objects.filter(curso__anio=nuevo).exists())
+class CursosModuloTest(Base):
+    """Módulo «Cursos» del panel: por año, crear el curso, marcar propósitos y agregar o quitar niños."""
 
-    def test_solo_admin(self):
+    def test_solo_administracion(self):
         self.entrar("prof")
-        self.assertEqual(self.client.get(reverse("g_copiar_anio")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("g_cursos")).status_code, 403)
+        self.assertEqual(self.client.get(reverse("g_curso", args=[self.curso.pk])).status_code, 403)
 
+    def test_panel_ya_no_muestra_cursos_y_periodos_ni_copiar(self):
+        self.entrar("sec")
+        r = self.client.get(reverse("panel"))
+        self.assertNotContains(r, "Cursos y periodos")
+        self.assertContains(r, reverse("g_cursos"))
+        self.assertNotContains(self.client.get(reverse("g_boletines")), "a otro año")
+        self.assertContains(self.client.get(reverse("g_cursos")), "Nuevo curso en 2026")
+
+    def test_crear_curso_con_propositos_y_niños(self):
+        self.entrar("sec")
+        r = self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
+            "nombre": "Párvulos A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk,
+            "propositos": [self.cog.pk, self.ing.pk]})
+        c = Curso.objects.get(nombre="Párvulos A")
+        self.assertRedirects(r, reverse("g_curso", args=[c.pk]))
+        self.assertEqual(c.anio, self.anio)
+        self.assertEqual(set(AsignacionDocente.objects.filter(curso=c).values_list("materia_id", "docente_id")),
+                         {(self.cog.pk, self.prof2.pk), (self.ing.pk, self.prof2.pk)})
+        nuevo = Estudiante.objects.create(documento="9", nombres="Leo", apellidos="Nuevo", fecha_nacimiento=date(2022, 1, 1))
+        r = self.client.get(reverse("g_curso", args=[c.pk]))
+        self.assertContains(r, "Leo")
+        self.assertNotContains(r, 'name="estudiantes" value="%d"' % self.ana.pk)  # Ana ya tiene curso este año
+        self.client.post(reverse("g_curso", args=[c.pk]), {"accion": "agregar", "estudiantes": [nuevo.pk, self.ana.pk]})
+        self.assertEqual(list(Matricula.objects.filter(curso=c).values_list("estudiante_id", flat=True)), [nuevo.pk])
+        m = Matricula.objects.get(curso=c)
+        self.client.post(reverse("g_curso", args=[c.pk]), {"accion": "quitar", "matricula": m.pk})
+        self.assertFalse(Matricula.objects.filter(pk=m.pk).exists())  # sin historial: se quita del todo
+
+    def test_quitar_niño_con_calificaciones_lo_deja_retirado(self):
+        CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e1, periodo=self.p2, valor="LOGRADO")
+        self.entrar("sec")
+        self.client.post(reverse("g_curso", args=[self.curso.pk]), {"accion": "quitar", "matricula": self.m_ana.pk})
+        self.m_ana.refresh_from_db()
+        self.assertEqual(self.m_ana.estado, "RETIRADA")
+        self.assertTrue(CalificacionEvidencia.objects.filter(matricula=self.m_ana).exists())
+
+    def test_nombre_repetido_en_el_mismo_año(self):
+        self.entrar("sec")
+        r = self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
+            "nombre": "transición a", "jornada": "MANANA", "sede": "Sede A"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Curso.objects.filter(anio=self.anio).count(), 2)
+
+    def test_editar_y_quitar_proposito_sin_calificaciones(self):
+        self.entrar("sec")
+        self.client.post(reverse("g_curso", args=[self.curso.pk]), {
+            "nombre": "Transición A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
+            "propositos": [self.cog.pk]})
+        self.assertFalse(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())
+
+
+class AutorizadosTest(Base):
+    def test_docente_ve_autorizados_y_emergencia_de_su_curso(self):
+        from cuentas.models import PersonaAutorizada
+        self.papa.emergencia_nombre, self.papa.emergencia_telefono = "Tía Rosa", "3001112233"
+        self.papa.save()
+        PersonaAutorizada.objects.create(acudiente=self.papa, nombre="Abuela Marta", parentesco="Abuela", telefono="3110000000")
+        self.entrar("prof")
+        self.assertContains(self.client.get(reverse("g_autorizados")), "Transición A")
+        r = self.client.get(reverse("g_autorizados_curso", args=[self.curso.pk]))
+        self.assertContains(r, "Abuela Marta")
+        self.assertContains(r, "Tía Rosa")
+        self.assertEqual(self.client.get(reverse("g_autorizados_curso", args=[self.otro_curso.pk])).status_code, 404)
+
+    def test_acudiente_no_entra(self):
+        self.entrar("papa")
+        self.assertEqual(self.client.get(reverse("g_autorizados")).status_code, 302)
+
+    def test_crear_acudiente_con_direccion_y_autorizados(self):
+        from cuentas.models import PersonaAutorizada
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        r = self.client.post(reverse("admin:cuentas_usuario_add"), {
+            "username": "nueva", "password1": "Clave-larga-123", "password2": "Clave-larga-123", "usepassword": "true",
+            "first_name": "Nueva", "last_name": "Mamá", "rol": "ACUDIENTE", "tipo_documento": "CC", "documento": "52000001",
+            "direccion": "Cra 1 # 2-3", "emergencia_nombre": "Tío Juan", "emergencia_telefono": "300",
+            "autorizados-TOTAL_FORMS": 1, "autorizados-INITIAL_FORMS": 0, "autorizados-MIN_NUM_FORMS": 0,
+            "autorizados-MAX_NUM_FORMS": 1000, "autorizados-0-nombre": "Vecina Ana", "autorizados-0-parentesco": "Vecina"})
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
+        u = Usuario.objects.get(username="nueva")
+        self.assertEqual((u.direccion, u.emergencia_nombre), ("Cra 1 # 2-3", "Tío Juan"))
+        self.assertEqual(PersonaAutorizada.objects.get(acudiente=u).nombre, "Vecina Ana")
+
+
+class BoletinFotoYNormaTest(Base):
+    def test_foto_y_secretaria_en_un_renglon(self):
+        from .models import FotoEstudiante
+        FotoEstudiante.objects.create(estudiante=self.ana, datos=b"\xff\xd8\xff")
+        InformePeriodo.objects.create(matricula=self.m_ana, periodo=self.p1, estado="APROBADO", aprobado_por=self.sec)
+        self.entrar("papa")
+        r = self.client.get(reverse("boletines", args=[self.ana.pk]) + f"?periodo={self.p1.pk}")
+        self.assertContains(r, 'class="bol-foto" src="data:image/jpeg;base64,')
+        self.assertContains(r, '<span class="sin-corte">Secretaría de Educación de Floridablanca</span>')
+
+
+class PrematriculaTransicionTest(Base):
+    def test_transicion_es_el_ultimo_grado(self):
+        Grado.objects.create(nombre="Jardín", orden=3)
+        AnioLectivo.objects.create(nombre="2027", prematricula_abierta=True)
+        self.entrar("papa")
+        r = self.client.get(reverse("estudiante", args=[self.ana.pk]))
+        self.assertNotContains(r, "mod-prematricula")
+        r = self.client.get(reverse("prematricula", args=[self.ana.pk]))
+        self.assertContains(r, "el último grado del colegio")
+        self.client.post(reverse("prematricula", args=[self.ana.pk]), {"decision": "CONTINUA", "grado": self.grado.pk})
+        self.assertFalse(Prematricula.objects.exists())
+
+    def test_jardin_si_tiene_prematricula(self):
+        jardin = Grado.objects.create(nombre="Jardín", orden=3)
+        Curso.objects.filter(pk=self.curso.pk).update(grado=jardin)
+        AnioLectivo.objects.create(nombre="2027", prematricula_abierta=True)
+        self.entrar("papa")
+        self.assertContains(self.client.get(reverse("estudiante", args=[self.ana.pk])), "mod-prematricula")
+        self.client.post(reverse("prematricula", args=[self.ana.pk]), {"decision": "CONTINUA", "grado": self.grado.pk})
+        self.assertEqual(Prematricula.objects.get().grado, self.grado)
+
+
+class AniosTest(Base):
     def test_anio_nuevo_trae_4_periodos(self):
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         self.client.post(reverse("admin:academico_aniolectivo_add"), {"nombre": "2030"})
