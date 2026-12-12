@@ -1,9 +1,7 @@
 """
 Pantallas del personal organizadas por año → curso → estudiante.
-Un niño aparece una sola vez y, dentro de él, todas sus dimensiones con su docente.
+Un niño aparece una sola vez y, dentro de él, todos sus propósitos con su docente.
 """
-import json
-from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import wraps
 
 from django import forms
@@ -11,7 +9,6 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Count, Q
-from django.forms import modelformset_factory
 from django.http import Http404
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
@@ -22,11 +19,12 @@ from cuentas.models import Usuario
 from . import boletin as bol
 from . import flujo
 from .acceso import (
-    anio_elegido, curso_permitido, cursos_de, docentes_por_materia, es_admin, materias_de, matriculas_de,
+    anio_elegido, curso_permitido, cursos_de, docentes_por_materia, es_admin, materias_de, materias_visibles,
+    matriculas_de, ve_todo_el_curso,
 )
 from .models import (
-    AnioLectivo, AsignacionDocente, Asistencia, CalificacionLogro, Curso, Estudiante, InformePeriodo, Logro,
-    Materia, Matricula, Nota, Observacion, Periodo, Tarea, Vinculo,
+    AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
+    InformePeriodo, Materia, Matricula, Nota, Observacion, Periodo, Tarea, Vinculo, letra,
 )
 from .modulos import MODULOS
 from .panel import staff_requerido
@@ -41,23 +39,6 @@ def solo_admin(vista):
         return vista(request, *args, **kwargs)
 
     return envoltura
-
-
-def leer_valor(texto):
-    """Lee una valoración de 0 a 100. Devuelve (valor, error)."""
-    t = (texto or "").strip().replace(",", ".")
-    if not t:
-        return None, None
-    try:
-        v = Decimal(t)
-        if not v.is_finite():
-            raise InvalidOperation
-        v = v.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    except InvalidOperation:
-        return None, "Escribe un número de 0 a 100"
-    if not (Decimal("0") <= v <= Decimal("100")):
-        return None, "Debe estar entre 0 y 100"
-    return v, None
 
 
 def _periodo_elegido(request, anio):
@@ -87,7 +68,7 @@ def selector_cursos(request, clave, destino, titulo=None, descripcion=None, extr
 
 
 # ======================================================================
-#  Boletines: año → curso → niño (todas sus dimensiones en una pantalla)
+#  Boletines: año → curso → niño (todos sus propósitos en una pantalla)
 # ======================================================================
 @staff_requerido
 def boletines(request):
@@ -102,7 +83,7 @@ def boletines(request):
         partes = ([f"{por} por aprobar"] if por else []) + ([f"{dev} devuelto(s)"] if dev else [])
         return " · ".join(partes)
     return selector_cursos(request, "boletines", "g_boletines_curso", extra=estado,
-                           descripcion="Elige el curso para calificar a cada niño, editar logros y aprobar boletines")
+                           descripcion="Elige el curso para calificar las evidencias de aprendizaje de cada niño y aprobar boletines")
 
 
 @staff_requerido
@@ -111,6 +92,7 @@ def boletines_curso(request, curso_id):
     curso = curso_permitido(u, curso_id)
     periodo, periodos = _periodo_elegido(request, curso.anio)
     materias = list(materias_de(u, curso))
+    visibles = list(materias_visibles(u, curso))
     mats = list(matriculas_de(curso))
     informes = {}
     if periodo:
@@ -129,19 +111,26 @@ def boletines_curso(request, curso_id):
             raise PermissionDenied
         return redirect(f"{reverse('g_boletines_curso', args=[curso.pk])}?periodo={periodo.pk}")
 
-    hechas = {}
+    evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso, materia__in=visibles).values_list("pk", flat=True))
+    hechas, anteriores = {}, set()
     if periodo:
-        for fila in (Nota.objects.filter(matricula__in=mats, periodo=periodo, materia__in=materias)
-                     .values("matricula_id").annotate(n=Count("id"))):
+        for fila in (CalificacionEvidencia.objects.filter(matricula__in=mats, periodo=periodo, evidencia_id__in=evidencias)
+                     .values("matricula_id").annotate(n=Count("id")).order_by()):
             hechas[fila["matricula_id"]] = fila["n"]
-    filas = [{"matricula": m, "hechas": hechas.get(m.pk, 0), "total": len(materias), "informe": informes.get(m.pk)} for m in mats]
+        anteriores = bol.formato_anterior_ids([m.pk for m in mats], periodo)
+    filas = [{"matricula": m, "hechas": hechas.get(m.pk, 0), "total": len(evidencias), "informe": informes.get(m.pk),
+              "anterior": m.pk in anteriores} for m in mats]
     conteo = {e: sum(1 for i in informes.values() if i.estado == e) for e in InformePeriodo.Estado.values}
     return render(request, "gestion/boletines_curso.html", {
         "modulo": MODULOS["boletines"], "curso": curso, "periodo": periodo, "periodos": periodos,
-        "materias": materias, "filas": filas, "hay_logros": Logro.objects.filter(curso=curso).exists(),
+        "materias": materias, "ve_todo": ve_todo_el_curso(u, curso) and not es_admin(u), "filas": filas,
+        "hay_evidencias": EvidenciaAprendizaje.objects.filter(curso=curso).exists(),
         "conteo": conteo, "puede_firmar": flujo.puede_firmar_docente(u, curso), "puede_aprobar": flujo.puede_aprobar(u),
-        "sin_firma": not u.tiene_firma,
+        "sin_firma": not u.tiene_firma, "es_admin": es_admin(u),
     })
+
+
+VALORES_EVIDENCIA = set(CalificacionEvidencia.Valor.values)
 
 
 @staff_requerido
@@ -164,7 +153,7 @@ def calificar_estudiante(request, curso_id, matricula_id):
             if flujo.enviar(informe, u):
                 messages.success(request, "Boletín firmado y enviado a aprobación.")
             else:
-                messages.error(request, f"Aún falta valorar: {', '.join(falta)}." if falta else "Este boletín ya fue enviado.")
+                messages.error(request, f"Aún falta calificar: {', '.join(falta)}." if falta else "Este boletín ya fue enviado.")
         elif accion == "aprobar" and flujo.puede_aprobar(u):
             if flujo.aprobar(informe, u):
                 messages.success(request, "Boletín aprobado y firmado. Ya lo ve la familia.")
@@ -179,41 +168,37 @@ def calificar_estudiante(request, curso_id, matricula_id):
         return redirect(url_aqui)
 
     puede_editar = flujo.editable_por(u, informe)
-    materias = list(materias_de(u, curso))
+    formato_anterior = bol.es_formato_anterior(matricula, periodo)
+    editables = {m.pk for m in materias_de(u, curso)}
+    visibles = list(materias_visibles(u, curso))
     docentes = docentes_por_materia(curso)
-    logros = list(Logro.objects.filter(curso=curso, materia__in=materias).order_by("orden", "id"))
-    calif = {c.logro_id: c for c in CalificacionLogro.objects.filter(matricula=matricula, periodo=periodo, logro__in=logros)}
-    notas = {n.materia_id: n for n in Nota.objects.filter(matricula=matricula, periodo=periodo, materia__in=materias)}
+    evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso, materia__in=visibles).order_by("orden", "id"))
+    calif = {c.evidencia_id: c for c in CalificacionEvidencia.objects.filter(matricula=matricula, periodo=periodo, evidencia__in=evidencias)}
     puede_observar = es_admin(u) or curso.director_id == u.pk
 
     bloques = []
-    for m in materias:
-        de_m = [lg for lg in logros if lg.materia_id == m.pk]
-        bloques.append({
-            "materia": m, "docente": docentes.get(m.pk), "nota": notas.get(m.pk),
-            "logros": [{"logro": lg, "calif": calif.get(lg.pk), "valor": "", "descripcion": "", "error": None} for lg in de_m],
-            "directo": {"valor": "", "observacion": "", "error": None},
-        })
+    if not formato_anterior:
+        for m in visibles:
+            de_m = [ev for ev in evidencias if ev.materia_id == m.pk]
+            filas_ev = [{"evidencia": ev, "valor": calif[ev.pk].valor if ev.pk in calif else "", "error": None} for ev in de_m]
+            bloques.append({
+                "materia": m, "docente": docentes.get(m.pk), "propio": m.pk in editables,
+                "editable": puede_editar and m.pk in editables, "evidencias": filas_ev,
+            })
 
     if request.method == "POST":
         if not puede_editar:
             raise PermissionDenied
         errores = False
         for b in bloques:
-            for f in b["logros"]:
-                lg = f["logro"]
-                f["valor"] = request.POST.get(f"v_{lg.pk}", "").strip()
-                f["descripcion"] = request.POST.get(f"d_{lg.pk}", "").strip()
-                f["nuevo"], f["error"] = leer_valor(f["valor"])
-                errores |= bool(f["error"])
-            if not b["logros"]:
-                d = b["directo"]
-                d["valor"] = request.POST.get(f"m_{b['materia'].pk}", "").strip()
-                d["observacion"] = request.POST.get(f"o_{b['materia'].pk}", "").strip()
-                d["nuevo"], d["error"] = leer_valor(d["valor"])
-                errores |= bool(d["error"])
+            if not b["editable"]:
+                continue  # las de otros docentes solo se ven (aunque alguien envíe el campo, no se toca)
+            for f in b["evidencias"]:
+                f["valor"] = request.POST.get(f"e_{f['evidencia'].pk}", "").strip()
+                if f["valor"] and f["valor"] not in VALORES_EVIDENCIA:
+                    f["error"], errores = "Elige «Logrado» o «En proceso»", True
         if errores:
-            messages.error(request, "Revisa las valoraciones marcadas en rojo. No se guardó nada todavía.")
+            messages.error(request, "Revisa las evidencias marcadas en rojo. No se guardó nada todavía.")
         else:
             with transaction.atomic():
                 # Se vuelve a revisar DENTRO de la transacción (con el boletín bloqueado): si mientras tanto
@@ -222,132 +207,167 @@ def calificar_estudiante(request, curso_id, matricula_id):
                 if not flujo.editable_por(u, informe):
                     raise PermissionDenied
                 for b in bloques:
-                    if b["logros"]:
-                        for f in b["logros"]:
-                            lg = f["logro"]
-                            if f["nuevo"] is None:
-                                CalificacionLogro.objects.filter(matricula=matricula, logro=lg, periodo=periodo).delete()
-                                continue
-                            CalificacionLogro.objects.update_or_create(
-                                matricula=matricula, logro=lg, periodo=periodo,
-                                defaults={"valor": f["nuevo"], "registrada_por": u,
-                                          "descripcion": f["descripcion"] or lg.descripcion_sugerida(f["nuevo"])},
-                            )
-                        Nota.recalcular(matricula, b["materia"], periodo, usuario=u)
-                    else:
-                        d = b["directo"]
-                        if d["nuevo"] is None:
+                    if not b["editable"]:
+                        continue
+                    for f in b["evidencias"]:
+                        ev = f["evidencia"]
+                        if not f["valor"]:
+                            CalificacionEvidencia.objects.filter(matricula=matricula, evidencia=ev, periodo=periodo).delete()
                             continue
-                        nota = (Nota.objects.filter(matricula=matricula, materia=b["materia"], periodo=periodo).first()
-                                or Nota(matricula=matricula, materia=b["materia"], periodo=periodo))
-                        nota.valor, nota.observacion, nota._usuario = d["nuevo"], d["observacion"], u
-                        nota.save()
+                        CalificacionEvidencia.objects.update_or_create(
+                            matricula=matricula, evidencia=ev, periodo=periodo,
+                            defaults={"valor": f["valor"], "registrada_por": u},
+                        )
                 if puede_observar and "observaciones" in request.POST:
                     InformePeriodo.objects.filter(pk=informe.pk).update(
                         observaciones=request.POST.get("observaciones", "").strip(), actualizado=timezone.now())
-            messages.success(request, f"Se guardaron las valoraciones de {matricula.estudiante.nombres}.")
+            messages.success(request, f"Se guardaron las calificaciones de {matricula.estudiante.nombres}.")
             mats = list(matriculas_de(curso))
             idx = next((i for i, x in enumerate(mats) if x.pk == matricula.pk), 0)
             if request.POST.get("siguiente") and idx + 1 < len(mats):
                 return redirect(f"{reverse('g_calificar_estudiante', args=[curso.pk, mats[idx + 1].pk])}?periodo={periodo.pk}")
             return redirect(url_aqui)
-    else:
-        for b in bloques:
-            for f in b["logros"]:
-                c = f["calif"]
-                if c:
-                    f["valor"], f["descripcion"] = bol.texto(c.valor), c.descripcion
-            if b["nota"] and not b["logros"]:
-                b["directo"]["valor"], b["directo"]["observacion"] = bol.texto(b["nota"].valor), b["nota"].observacion
 
-    sugerencias = {
-        lg.pk: {"Excelente": lg.desc_excelente, "Sobresaliente": lg.desc_sobresaliente, "Bueno": lg.desc_bueno,
-                "Aceptable": lg.desc_aceptable, "Deficiente": lg.desc_deficiente}
-        for lg in logros
-    }
+    for b in bloques:
+        b["logradas"] = sum(1 for f in b["evidencias"] if f["valor"] == "LOGRADO")
+        b["en_proceso"] = sum(1 for f in b["evidencias"] if f["valor"] == "EN_PROCESO")
+        b["sin"] = len(b["evidencias"]) - b["logradas"] - b["en_proceso"]
     mats = list(matriculas_de(curso))
     idx = next((i for i, x in enumerate(mats) if x.pk == matricula.pk), 0)
     return render(request, "gestion/calificar_estudiante.html", {
         "modulo": MODULOS["boletines"], "curso": curso, "matricula": matricula, "estudiante": matricula.estudiante,
         "periodo": periodo, "periodos": periodos, "bloques": bloques, "informe": informe,
+        "formato_anterior": formato_anterior, "hay_editables": any(b["editable"] for b in bloques),
+        "ve_todo": ve_todo_el_curso(u, curso) and not es_admin(u),
         "puede_editar": puede_editar, "puede_observar": puede_observar and puede_editar,
         "puede_firmar": flujo.puede_firmar_docente(u, curso), "puede_aprobar": flujo.puede_aprobar(u),
-        "faltantes": flujo.faltantes(informe), "sin_firma": not u.tiene_firma,
+        "faltantes": flujo.faltantes(informe), "sin_firma": not u.tiene_firma, "es_admin": es_admin(u),
         "anterior": mats[idx - 1] if idx > 0 else None, "siguiente": mats[idx + 1] if idx + 1 < len(mats) else None,
-        "posicion": idx + 1, "total": len(mats), "sugerencias": json.dumps(sugerencias),
+        "posicion": idx + 1, "total": len(mats), "valores": CalificacionEvidencia.Valor.choices,
     })
 
 
-class LogroForm(forms.ModelForm):
-    class Meta:
-        model = Logro
-        fields = ("orden", "texto", "porcentaje", "desc_excelente", "desc_sobresaliente", "desc_bueno",
-                  "desc_aceptable", "desc_deficiente")
-        widgets = {f: forms.Textarea(attrs={"rows": 2}) for f in
-                   ("desc_excelente", "desc_sobresaliente", "desc_bueno", "desc_aceptable", "desc_deficiente")}
+def _lineas(texto):
+    """Una evidencia por línea (se ignoran las vacías y las viñetas del comienzo)."""
+    lineas = []
+    for linea in (texto or "").splitlines():
+        linea = linea.strip().lstrip("-•*·").strip()
+        if linea:
+            lineas.append(linea)
+    return lineas
 
 
 @staff_requerido
-def logros(request, curso_id):
+def evidencias(request, curso_id):
+    """Propósitos del curso y sus evidencias de aprendizaje. Solo la administración (rectoría o secretaría) las edita."""
     u = request.user
     curso = curso_permitido(u, curso_id)
-    materias = list(materias_de(u, curso))
-    pedido = request.GET.get("materia") or request.POST.get("materia")
-    materia = next((m for m in materias if str(m.pk) == pedido), None) or (materias[0] if materias else None)
-    ctx = {"modulo": MODULOS["boletines"], "curso": curso, "materias": materias, "materia": materia,
-           "periodo_q": request.GET.get("periodo", "")}
-    if not materia:
-        return render(request, "gestion/logros.html", ctx)
-    puede_editar = es_admin(u) or curso.anio.activo
-    base = Logro.objects.filter(curso=curso, materia=materia).order_by("orden", "id")
-    LogroFormSet = modelformset_factory(Logro, form=LogroForm, extra=1 if base.exists() else 5, can_delete=True)
-    url = f"{reverse('g_logros', args=[curso.pk])}?materia={materia.pk}"
+    puede_editar = es_admin(u)
+    url = reverse("g_evidencias", args=[curso.pk])
+    if request.GET.get("periodo"):
+        url += f"?periodo={request.GET['periodo']}"
 
-    # Cursos de donde se pueden copiar logros de esta dimensión (este año u otros), los más parecidos primero.
-    origenes = list(
-        Curso.objects.filter(logros__materia=materia).exclude(pk=curso.pk).select_related("anio", "grado").distinct()
-        .order_by("-anio__nombre", "nombre")
-    )
-    origenes.sort(key=lambda c: (c.grado_id != curso.grado_id,))
+    asignaciones = {a.materia_id: a for a in AsignacionDocente.objects.filter(curso=curso).select_related("docente")}
+    base = EvidenciaAprendizaje.objects.filter(curso=curso).select_related("materia").order_by("orden", "id")
+    todas = list(base)
+    ids = set(asignaciones) | {ev.materia_id for ev in todas}
+    materias = list(Materia.objects.filter(pk__in=ids).order_by("orden", "nombre"))
+    docentes = list(Usuario.objects.filter(rol="DOCENTE", is_active=True).order_by("first_name", "last_name", "username"))
+    origenes = list(Curso.objects.filter(evidencias__isnull=False).exclude(pk=curso.pk).select_related("anio", "grado")
+                    .distinct().order_by("-anio__nombre", "nombre"))
+    origenes.sort(key=lambda c: (c.grado_id != curso.grado_id,))  # los del mismo grado primero
 
     if request.method == "POST":
         if not puede_editar:
             raise PermissionDenied
-        if request.POST.get("accion") == "copiar":
+        accion = request.POST.get("accion")
+        if accion == "copiar":
             origen = next((c for c in origenes if str(c.pk) == request.POST.get("origen")), None)
-            if origen and not base.exists():
-                n = 0
-                for lg in Logro.objects.filter(curso=origen, materia=materia):
-                    lg.copiar_a(curso)
-                    n += 1
-                messages.success(request, f"Se copiaron {n} logros de {origen}. Ajusta los que cambian.")
+            if origen and not todas:
+                with transaction.atomic():
+                    n = 0
+                    for ev in EvidenciaAprendizaje.objects.filter(curso=origen):
+                        ev.copiar_a(curso)
+                        n += 1
+                    for a in AsignacionDocente.objects.filter(curso=origen):
+                        # El propósito también queda en este curso; si no tiene docente aquí, se deja el del curso de origen.
+                        AsignacionDocente.objects.get_or_create(curso=curso, materia_id=a.materia_id, defaults={"docente": a.docente})
+                messages.success(request, f"Se copiaron {n} evidencias de {origen}. Revisa los docentes de cada propósito.")
             return redirect(url)
-        formset = LogroFormSet(request.POST, queryset=base)
-        if formset.is_valid():
-            with transaction.atomic():
-                for f in formset.deleted_forms:
-                    if f.instance.pk:
-                        if f.instance.calificaciones.exists():
-                            messages.error(request, f"«{f.instance.texto}» ya tiene calificaciones y no se puede borrar.")
-                        else:
-                            f.instance.delete()
-                for obj in formset.save(commit=False):
-                    obj.curso, obj.materia = curso, materia
-                    obj.save()
-            total = sum(base.values_list("porcentaje", flat=True))
-            if base.exists() and total != 100:
-                messages.warning(request, f"Los porcentajes suman {bol.texto(total)}%. Lo normal es que sumen 100%.")
-            messages.success(request, "Logros guardados. Se usan en los 4 periodos del año.")
+
+        if accion == "nuevo_proposito":
+            existente = next((m for m in Materia.objects.all() if str(m.pk) == request.POST.get("existente")), None)
+            nombre = request.POST.get("nombre", "").strip()[:80]
+            lineas = _lineas(request.POST.get("evidencias_nuevas"))
+            docente = next((d for d in docentes if str(d.pk) == request.POST.get("docente")), None)
+            if not (existente or nombre):
+                messages.error(request, "Escribe el nombre del propósito o elige uno que ya exista.")
+            elif not lineas:
+                messages.error(request, "Escribe al menos una evidencia de aprendizaje (una por línea).")
+            else:
+                with transaction.atomic():
+                    materia = existente or Materia.objects.filter(nombre__iexact=nombre).first()
+                    if materia is None:
+                        orden = (Materia.objects.order_by("-orden").values_list("orden", flat=True).first() or 0) + 1
+                        materia = Materia.objects.create(nombre=nombre, orden=orden)
+                    elif not materia.activa:
+                        Materia.objects.filter(pk=materia.pk).update(activa=True)
+                    inicio = base.filter(materia=materia).count()
+                    for i, texto in enumerate(lineas, start=1):
+                        EvidenciaAprendizaje.objects.create(curso=curso, materia=materia, texto=texto, orden=inicio + i)
+                    if docente:
+                        AsignacionDocente.objects.update_or_create(curso=curso, materia=materia, defaults={"docente": docente})
+                messages.success(request, f"Propósito «{materia}» con {len(lineas)} evidencia(s) en {curso.nombre}."
+                                 + ("" if docente or materia.pk in asignaciones else " Falta elegir el docente que lo califica."))
+                return redirect(url)
             return redirect(url)
-    else:
-        formset = LogroFormSet(queryset=base)
-    ctx.update(formset=formset, puede_editar=puede_editar, origenes=origenes, hay=base.exists())
-    return render(request, "gestion/logros.html", ctx)
+
+        # Guardar cambios de los propósitos que ya están en el curso
+        borradas, no_borradas, cambiadas, nuevas = 0, [], 0, 0
+        with transaction.atomic():
+            for ev in todas:
+                if request.POST.get(f"del_{ev.pk}"):
+                    if ev.calificaciones.exists():
+                        no_borradas.append(ev.texto[:60])
+                    else:
+                        ev.delete()
+                        borradas += 1
+                    continue
+                texto = request.POST.get(f"ev_{ev.pk}")
+                if texto is not None and texto.strip() and texto.strip() != ev.texto:
+                    EvidenciaAprendizaje.objects.filter(pk=ev.pk).update(texto=texto.strip())
+                    cambiadas += 1
+            for m in materias:
+                lineas = _lineas(request.POST.get(f"nuevas_{m.pk}"))
+                inicio = max([ev.orden for ev in todas if ev.materia_id == m.pk] + [0])
+                for i, texto in enumerate(lineas, start=1):
+                    EvidenciaAprendizaje.objects.create(curso=curso, materia=m, texto=texto, orden=inicio + i)
+                    nuevas += 1
+                docente = next((d for d in docentes if str(d.pk) == request.POST.get(f"doc_{m.pk}")), None)
+                a = asignaciones.get(m.pk)
+                if docente and (a is None or a.docente_id != docente.pk):
+                    AsignacionDocente.objects.update_or_create(curso=curso, materia=m, defaults={"docente": docente})
+        for texto in no_borradas:
+            messages.error(request, f"«{texto}» ya tiene calificaciones y no se puede borrar.")
+        partes = [f"{cambiadas} editada(s)"] * bool(cambiadas) + [f"{nuevas} nueva(s)"] * bool(nuevas) + [f"{borradas} borrada(s)"] * bool(borradas)
+        messages.success(request, "Evidencias guardadas" + (f": {', '.join(partes)}." if partes else ". No había cambios."))
+        return redirect(url)
+
+    bloques = []
+    for m in materias:
+        a = asignaciones.get(m.pk)
+        bloques.append({"materia": m, "docente": a.docente if a else None,
+                        "evidencias": [ev for ev in todas if ev.materia_id == m.pk]})
+    return render(request, "gestion/evidencias.html", {
+        "modulo": MODULOS["boletines"], "curso": curso, "bloques": bloques, "puede_editar": puede_editar,
+        "docentes": docentes, "origenes": origenes, "hay": bool(todas), "periodo_q": request.GET.get("periodo", ""),
+        "catalogo": [m for m in Materia.objects.all() if m.pk not in ids],
+    })
 
 
 @solo_admin
 def copiar_anio(request):
-    """Copia cursos, dimensiones (con su docente) y logros de un año al siguiente. Nunca sobrescribe."""
+    """Copia cursos, propósitos (con su docente) y evidencias de aprendizaje de un año a otro. Nunca sobrescribe."""
     anios = list(AnioLectivo.objects.all())
     origen = next((a for a in anios if str(a.pk) == (request.POST.get("origen") or request.GET.get("origen"))), None)
     if not origen:
@@ -357,7 +377,7 @@ def copiar_anio(request):
         if not destino or destino == origen:
             messages.error(request, "Elige un año de destino distinto al de origen.")
             return redirect(f"{reverse('g_copiar_anio')}?origen={origen.pk}")
-        resumen = {"cursos": 0, "dimensiones": 0, "logros": 0}
+        resumen = {"cursos": 0, "propositos": 0, "evidencias": 0}
         with transaction.atomic():
             for c in Curso.objects.filter(anio=origen):
                 nuevo, creado = Curso.objects.get_or_create(
@@ -365,17 +385,17 @@ def copiar_anio(request):
                 resumen["cursos"] += creado
                 for a in AsignacionDocente.objects.filter(curso=c):
                     _, creada = AsignacionDocente.objects.get_or_create(curso=nuevo, materia=a.materia, defaults={"docente": a.docente})
-                    resumen["dimensiones"] += creada
-                for materia_id in Logro.objects.filter(curso=c).values_list("materia_id", flat=True).distinct():
-                    if Logro.objects.filter(curso=nuevo, materia_id=materia_id).exists():
-                        continue  # ya tiene logros propios: no se tocan
-                    for lg in Logro.objects.filter(curso=c, materia_id=materia_id):
-                        lg.copiar_a(nuevo)
-                        resumen["logros"] += 1
+                    resumen["propositos"] += creada
+                for materia_id in EvidenciaAprendizaje.objects.filter(curso=c).values_list("materia_id", flat=True).distinct():
+                    if EvidenciaAprendizaje.objects.filter(curso=nuevo, materia_id=materia_id).exists():
+                        continue  # ya tiene evidencias propias: no se tocan
+                    for ev in EvidenciaAprendizaje.objects.filter(curso=c, materia_id=materia_id):
+                        ev.copiar_a(nuevo)
+                        resumen["evidencias"] += 1
             if not Periodo.objects.filter(anio=destino).exists():
                 crear_periodos(destino)
-        messages.success(request, f"Copiado a {destino}: {resumen['cursos']} curso(s) nuevos, {resumen['dimensiones']} dimensión(es) "
-                                  f"asignadas y {resumen['logros']} logro(s). Revisa los docentes asignados para el nuevo año.")
+        messages.success(request, f"Copiado a {destino}: {resumen['cursos']} curso(s) nuevos, {resumen['propositos']} propósito(s) "
+                                  f"asignados y {resumen['evidencias']} evidencia(s) de aprendizaje. Revisa los docentes asignados para el nuevo año.")
         return redirect(f"{reverse('g_boletines')}?anio={destino.pk}")
     return render(request, "gestion/copiar_anio.html", {"modulo": MODULOS["boletines"], "anios": anios, "origen": origen})
 
@@ -491,12 +511,28 @@ def ficha(request, estudiante_id):
 
     asignaciones = list(AsignacionDocente.objects.filter(curso=curso).select_related("materia", "docente").order_by("materia__orden", "materia__nombre"))
     periodos = list(Periodo.objects.filter(anio=curso.anio).order_by("numero"))
+    # Por periodo: «3 de 5 logradas» (evidencias). Si ese periodo quedó en el formato anterior, su valoración numérica.
     notas = {(n.materia_id, n.periodo_id): n.valor for n in Nota.objects.filter(matricula=actual)}
+    total_ev = dict(EvidenciaAprendizaje.objects.filter(curso=curso).values_list("materia_id").annotate(n=Count("id")).order_by())
+    calif = {}
+    for materia_id, periodo_id, valor in CalificacionEvidencia.objects.filter(matricula=actual).values_list(
+            "evidencia__materia_id", "periodo_id", "valor"):
+        par = calif.setdefault((materia_id, periodo_id), [0, 0])
+        par[0] += valor == CalificacionEvidencia.Valor.LOGRADO
+        par[1] += 1
     filas = []
     for a in asignaciones:
-        valores = [notas.get((a.materia_id, p.pk)) for p in periodos]
-        filas.append({"asignacion": a, "valores": [bol.celda(v) if v is not None else None for v in valores],
-                      "promedio": bol.media(valores)})
+        celdas = []
+        for p in periodos:
+            par = calif.get((a.materia_id, p.pk))
+            if par:
+                celdas.append({"texto": f"{par[0]} de {total_ev.get(a.materia_id, par[1])}", "titulo": "evidencias logradas"})
+            elif notas.get((a.materia_id, p.pk)) is not None:
+                v = notas[(a.materia_id, p.pk)]
+                celdas.append({"texto": f"{bol.texto(v)} {letra(v)}", "titulo": "valoración (formato anterior)"})
+            else:
+                celdas.append(None)
+        filas.append({"asignacion": a, "celdas": celdas, "evidencias": total_ev.get(a.materia_id, 0)})
     obs = Observacion.objects.filter(estudiante=est).select_related("registrada_por")
     if not es_admin(u):
         obs = obs.filter(Q(registrada_por=u) | Q(visible_acudiente=True))
@@ -563,7 +599,7 @@ def docente_detalle(request, docente_id):
                     c.save(update_fields=["director"])
         msg = f"Asignaciones de {docente} guardadas."
         if reasignadas:
-            msg += f" {reasignadas} dimensión(es) pasaron de otro docente a {docente}."
+            msg += f" {reasignadas} propósito(s) pasaron de otro docente a {docente}."
         messages.success(request, msg)
         return redirect(f"{reverse('g_docente', args=[docente.pk])}?anio={anio.pk}")
 

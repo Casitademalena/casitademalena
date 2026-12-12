@@ -50,7 +50,6 @@ h2 { font-size: 1.2rem; margin: 2rem 0 .8rem; font-weight: 700; }
 
 /* ---------- Colores por módulo ---------- */
 .mod-boletines, .mod-familias { --mc: #1f4e9c; }
-.mod-parciales, .mod-calificar, .mod-ver_parciales { --mc: #c8102e; }
 .mod-tareas, .mod-estructura { --mc: #b45309; }
 .mod-observador, .mod-usuarios { --mc: #6d28d9; }
 .mod-asistencia, .mod-tomar_asistencia, .mod-exportar { --mc: #15803d; }
@@ -141,16 +140,6 @@ table.notas tfoot td { font-weight: 700; background: var(--rojo-claro); }
 .obs { color: var(--suave); font-size: .92rem; }
 .obs-movil { display: none; margin-top: .25rem; }
 
-/* ---------- Notas parciales ---------- */
-.materia-card { background: #fff; border: 1px solid var(--linea); border-radius: 14px; margin-bottom: 1rem; overflow: hidden; box-shadow: var(--sombra); }
-.materia-cab { display: flex; justify-content: space-between; align-items: center; gap: .8rem; padding: .8rem 1.1rem; background: var(--rojo-claro); border-bottom: 1px solid #f4c5cc; }
-.materia-cab h3 { margin: 0; font-size: 1.05rem; }
-.promedio { font-weight: 800; }
-.parcial { display: flex; align-items: center; gap: .9rem; padding: .7rem 1.1rem; border-bottom: 1px solid var(--linea); }
-.parcial:last-child { border-bottom: 0; }
-.parcial-texto { flex: 1; min-width: 0; }
-.parcial-texto small { color: var(--suave); display: block; }
-.parcial-nota { font-weight: 800; font-size: 1.15rem; min-width: 2.6rem; text-align: right; }
 .tipo { display: inline-block; font-size: .75rem; font-weight: 700; padding: .1rem .55rem; border-radius: 6px; background: var(--azul-claro); color: var(--azul); margin-right: .4rem; }
 
 /* ---------- Calendario ---------- */
@@ -247,6 +236,18 @@ a.fila-est:hover { background: var(--azul-claro); }
 .bloque-cab h3 { margin: 0; font-size: 1.05rem; }
 .bloque-cab small { color: var(--suave); }
 .bloque-cuerpo { padding: .9rem 1.1rem; }
+.evidencia-fila { border: 0; border-bottom: 1px dashed var(--linea); margin: 0; padding: .8rem 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem 1rem; }
+.evidencia-fila:last-child { border-bottom: 0; }
+.evidencia-fila legend { float: left; flex: 1 1 18rem; padding: 0; }
+.opciones-evidencia { display: flex; flex-wrap: wrap; gap: .4rem; }
+.opciones-evidencia .opcion { display: inline-flex; align-items: center; gap: .35rem; padding: .4rem .7rem; border: 1px solid var(--linea); border-radius: 999px; cursor: pointer; font-size: .92rem; }
+.opciones-evidencia .opcion:has(input:checked) { border-color: var(--azul); background: var(--azul-claro); font-weight: 700; }
+.opciones-evidencia .opcion.LOGRADO:has(input:checked) { border-color: #15803d; background: #dcfce7; color: #14532d; }
+.opciones-evidencia .opcion.EN_PROCESO:has(input:checked) { border-color: #b45309; background: #fef3c7; color: #78350f; }
+.estado-evidencia { font-weight: 700; padding: .3rem .7rem; border-radius: 999px; background: #f1f5f9; color: var(--suave); white-space: nowrap; }
+.estado-evidencia.LOGRADO { background: #dcfce7; color: #14532d; }
+.estado-evidencia.EN_PROCESO { background: #fef3c7; color: #78350f; }
+.bloque-consulta .bloque-cab { opacity: .85; }
 .logro-fila { display: grid; grid-template-columns: 1fr 5.5rem; gap: .5rem 1rem; padding: .8rem 0; border-bottom: 1px dashed var(--linea); }
 .logro-fila:last-child { border-bottom: 0; }
 .logro-fila .logro-texto { font-weight: 600; }

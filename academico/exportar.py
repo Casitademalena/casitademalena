@@ -12,13 +12,16 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
 from .boletin import media as promedio
-from .models import AnioLectivo, Curso, ExportacionLog, Matricula, Nota, Periodo, Vinculo
+from .models import (
+    AnioLectivo, CalificacionEvidencia, Curso, EvidenciaAprendizaje, ExportacionLog, Matricula, Nota, Periodo, Vinculo,
+)
 
 
 class ExportarForm(forms.Form):
     TIPOS = [
         ("listado", "Listado de estudiantes matriculados (con acudiente principal)"),
-        ("notas", "Notas (una columna por materia)"),
+        ("evidencias", "Evidencias de aprendizaje (Logrado / En proceso, una columna por evidencia)"),
+        ("notas", "Notas numéricas del formato anterior (una columna por dimensión)"),
     ]
     tipo = forms.ChoiceField(choices=TIPOS, widget=forms.RadioSelect, initial="listado", label="¿Qué quieres exportar?")
     alcance = forms.ChoiceField(label="Periodo académico")
@@ -146,6 +149,45 @@ def _notas(anio, periodo, curso):
     return encabezados, filas
 
 
+def _evidencias(anio, periodo, curso):
+    """Una fila por niño y una columna por evidencia (agrupadas por propósito). Año completo: una columna por periodo."""
+    matriculas = list(_matriculas(anio, curso))
+    evs = EvidenciaAprendizaje.objects.filter(curso__in={m.curso_id for m in matriculas}).select_related("materia")
+    # Cursos distintos con la misma evidencia (mismo propósito y texto) comparten columna.
+    columnas, clave_de = {}, {}
+    for ev in evs.order_by("materia__orden", "materia__nombre", "orden", "id"):
+        clave = (ev.materia.nombre, ev.texto)
+        columnas.setdefault(clave, None)
+        clave_de[ev.pk] = clave
+    califs = CalificacionEvidencia.objects.filter(matricula__in=matriculas, evidencia_id__in=clave_de).select_related("periodo")
+    if periodo:
+        califs = califs.filter(periodo=periodo)
+    periodos = [periodo] if periodo else list(Periodo.objects.filter(anio=anio).order_by("numero"))
+    tabla = {}
+    for c in califs:
+        tabla[(c.matricula_id, clave_de[c.evidencia_id], c.periodo_id)] = c.get_valor_display()
+    encabezados = ["Curso", "Apellidos", "Nombres", "Documento"]
+    for prop, texto in columnas:
+        corto = texto if len(texto) <= 60 else texto[:57] + "…"
+        if periodo:
+            encabezados.append(f"{prop} · {corto}")
+        else:
+            encabezados += [f"{prop} · {corto} · P{p.numero}" for p in periodos]
+    encabezados += ["Logradas", "En proceso"]
+    filas = []
+    for m in matriculas:
+        fila = [m.curso.nombre, m.estudiante.apellidos, m.estudiante.nombres, m.estudiante.documento]
+        for clave in columnas:
+            fila += [tabla.get((m.pk, clave, p.pk), "") for p in periodos]
+        valores = fila[4:]
+        fila += [valores.count("Logrado"), valores.count("En proceso")]
+        filas.append(fila)
+    return encabezados, filas
+
+
+GENERADORES = {"listado": (_listado, "Listado"), "evidencias": (_evidencias, "Evidencias"), "notas": (_notas, "Notas")}
+
+
 @staff_member_required
 def exportar(request):
     if not request.user.es_administrativo:
@@ -153,9 +195,9 @@ def exportar(request):
     form = ExportarForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         d = form.cleaned_data
-        generar = _listado if d["tipo"] == "listado" else _notas
+        generar, hoja = GENERADORES[d["tipo"]]
         encabezados, filas = generar(d["anio"], d["periodo"], d["curso"])
-        contenido = _libro("Listado" if d["tipo"] == "listado" else "Notas", encabezados, filas)
+        contenido = _libro(hoja, encabezados, filas)
         ExportacionLog.objects.create(
             usuario=request.user, tipo=d["tipo"], anio=d["anio"], periodo=d["periodo"],
             curso=d["curso"].nombre if d["curso"] else "", filas=len(filas),

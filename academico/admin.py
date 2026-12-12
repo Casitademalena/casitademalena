@@ -9,9 +9,9 @@ from django.utils.html import format_html
 
 from .imagenes import procesar_foto, procesar_logo, validar_imagen
 from .models import (
-    AnioLectivo, AsignacionDocente, Asistencia, CalificacionLogro, ConfiguracionColegio, Curso, Estudiante,
-    ExportacionLog, FotoEstudiante, Grado, HistorialNota, InformePeriodo, Logro, Materia, Matricula, Nota,
-    NotaParcial, Observacion, Periodo, Prematricula, Tarea, Vinculo,
+    AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, CalificacionLogro, ConfiguracionColegio, Curso,
+    Estudiante, EvidenciaAprendizaje, ExportacionLog, FotoEstudiante, Grado, HistorialNota, InformePeriodo, Logro,
+    Materia, Matricula, Nota, Observacion, Periodo, Prematricula, Tarea, Vinculo,
 )
 
 
@@ -93,11 +93,76 @@ class GradoAdmin(admin.ModelAdmin):
     list_display = ("nombre", "orden")
 
 
+class CursoForm(forms.ModelForm):
+    """Al crear o editar un curso se le pueden poner varios propósitos de una vez."""
+
+    propositos = forms.ModelMultipleChoiceField(
+        queryset=Materia.objects.none(), required=False, widget=forms.CheckboxSelectMultiple, label="Propósitos del curso",
+        help_text="Marca todos los propósitos que se evalúan en este curso. Sus evidencias de aprendizaje se crean después "
+                  "en Panel → Boletines → curso → «Propósitos y evidencias».",
+    )
+    nuevos_propositos = forms.CharField(
+        required=False, widget=forms.Textarea(attrs={"rows": 3}), label="Propósitos nuevos",
+        help_text="Si un propósito no está en la lista, escríbelo aquí (uno por línea) y se crea.",
+    )
+    docente_propositos = forms.ModelChoiceField(
+        queryset=None, required=False, label="Docente que los califica",
+        help_text="Para los propósitos que se agreguen. Si lo dejas vacío, quedan con el director(a) de grupo. "
+                  "Luego puedes cambiar el docente de cada uno en Panel → Docentes.",
+    )
+
+    class Meta:
+        model = Curso
+        fields = ("anio", "nombre", "grado", "jornada", "sede", "director")
+
+    def __init__(self, *args, **kwargs):
+        from cuentas.models import Usuario
+        super().__init__(*args, **kwargs)
+        asignados = list(AsignacionDocente.objects.filter(curso=self.instance).values_list("materia_id", flat=True)) if self.instance.pk else []
+        self.fields["propositos"].queryset = Materia.objects.filter(Q(activa=True) | Q(pk__in=asignados))
+        self.fields["propositos"].initial = asignados
+        self.fields["docente_propositos"].queryset = Usuario.objects.filter(rol="DOCENTE", is_active=True)
+
+    def clean(self):
+        datos = super().clean()
+        nuevos = [x.strip() for x in (datos.get("nuevos_propositos") or "").splitlines() if x.strip()]
+        datos["nuevos_lista"] = nuevos
+        hay_nuevos = bool(nuevos) or bool(set(p.pk for p in datos.get("propositos") or []) - set(self.fields["propositos"].initial or []))
+        if hay_nuevos and not (datos.get("docente_propositos") or datos.get("director")):
+            raise forms.ValidationError("Elige el director(a) de grupo o el docente que califica los propósitos.")
+        return datos
+
+
 @admin.register(Curso)
 class CursoAdmin(admin.ModelAdmin):
+    form = CursoForm
     list_display = ("nombre", "grado", "jornada", "anio", "director")
     list_filter = ("anio", "grado")
     search_fields = ("nombre",)
+    fieldsets = (
+        (None, {"fields": ("anio", "nombre", "grado", "jornada", "sede", "director")}),
+        ("Propósitos", {"fields": ("propositos", "nuevos_propositos", "docente_propositos")}),
+    )
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        curso, d = form.instance, form.cleaned_data
+        docente = d.get("docente_propositos") or curso.director
+        elegidos = {m.pk for m in d.get("propositos") or []}
+        for nombre in d.get("nuevos_lista", []):
+            m = Materia.objects.filter(nombre__iexact=nombre[:80]).first()
+            if m is None:
+                orden = (Materia.objects.order_by("-orden").values_list("orden", flat=True).first() or 0) + 1
+                m = Materia.objects.create(nombre=nombre[:80], orden=orden)
+            elegidos.add(m.pk)
+        actuales = {a.materia_id: a for a in AsignacionDocente.objects.filter(curso=curso)}
+        for materia_id in elegidos - set(actuales):
+            AsignacionDocente.objects.create(curso=curso, materia_id=materia_id, docente=docente)
+        for materia_id in set(actuales) - elegidos:
+            if CalificacionEvidencia.objects.filter(matricula__curso=curso, evidencia__materia_id=materia_id).exists():
+                self.message_user(request, f"«{actuales[materia_id].materia}» ya tiene calificaciones en este curso y se dejó.", messages.WARNING)
+            else:
+                actuales[materia_id].delete()
 
 
 @admin.register(Materia)
@@ -284,12 +349,12 @@ class NotaAdmin(SoloSusCursosMixin, admin.ModelAdmin):
                 kwargs["queryset"] = Matricula.objects.filter(curso__asignaciones__docente=request.user, estado="ACTIVA").distinct()
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
-    # Los docentes solo consultan aquí: valoran desde el panel (por logros y con el flujo de firma/aprobación).
+    # Formato anterior: solo consulta (los boletines nuevos se califican por evidencias de aprendizaje).
     def has_add_permission(self, request):
-        return es_admin(request.user) and super().has_add_permission(request)
+        return False
 
     def has_change_permission(self, request, obj=None):
-        return es_admin(request.user) and super().has_change_permission(request, obj)
+        return False
 
     def has_delete_permission(self, request, obj=None):
         return request.user.is_superuser  # conserva la trazabilidad
@@ -301,35 +366,7 @@ class NotaAdmin(SoloSusCursosMixin, admin.ModelAdmin):
         super().save_model(request, obj, form, change)
 
 
-@admin.register(NotaParcial)
-class NotaParcialAdmin(SoloSusCursosMixin, admin.ModelAdmin):
-    list_display = ("matricula", "materia", "tipo", "titulo", "valor", "fecha", "periodo")
-    list_filter = ("periodo", "tipo", "materia", "matricula__curso")
-    search_fields = ("matricula__estudiante__nombres", "matricula__estudiante__apellidos", "titulo")
-    date_hierarchy = "fecha"
-
-    def _par(self, datos):
-        m = datos.get("matricula")
-        return (m.curso if m else None), datos.get("materia")
-
-    def get_queryset(self, request):
-        qs = super().get_queryset(request).select_related("matricula__estudiante", "matricula__curso", "materia", "periodo")
-        return qs if es_admin(request.user) else qs.filter(_asignado(request, "matricula__curso", "materia"))
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if not es_admin(request.user):
-            if db_field.name == "periodo":
-                kwargs["queryset"] = Periodo.objects.filter(cerrado=False)
-            elif db_field.name == "materia":
-                kwargs["queryset"] = Materia.objects.filter(asignaciones__docente=request.user).distinct()
-            elif db_field.name == "matricula":
-                kwargs["queryset"] = Matricula.objects.filter(curso__asignaciones__docente=request.user, estado="ACTIVA").distinct()
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
-
-    def save_model(self, request, obj, form, change):
-        if not change:
-            obj.registrada_por = request.user
-        super().save_model(request, obj, form, change)
+# Notas parciales: módulo retirado. La tabla se conserva (sin pantalla) para no borrar datos sin aviso.
 
 
 @admin.register(Tarea)
@@ -494,14 +531,15 @@ class LogroAdmin(admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         return es_admin(request.user)
 
+    # Formato anterior: solo consulta, para no alterar boletines ya emitidos.
     def has_add_permission(self, request):
-        return es_admin(request.user)
+        return False
 
     def has_change_permission(self, request, obj=None):
-        return es_admin(request.user)
+        return False
 
     def has_delete_permission(self, request, obj=None):
-        return es_admin(request.user)
+        return False
 
 
 @admin.register(CalificacionLogro)
@@ -519,6 +557,24 @@ class CalificacionLogroAdmin(admin.ModelAdmin):
     def has_view_permission(self, request, obj=None):
         return es_admin(request.user)
 
+    # Formato anterior: solo consulta, para no alterar boletines ya emitidos.
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+class SoloAdministracion:
+    def has_module_permission(self, request):
+        return es_admin(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return es_admin(request.user)
+
     def has_add_permission(self, request):
         return es_admin(request.user)
 
@@ -527,6 +583,29 @@ class CalificacionLogroAdmin(admin.ModelAdmin):
 
     def has_delete_permission(self, request, obj=None):
         return es_admin(request.user)
+
+
+@admin.register(EvidenciaAprendizaje)
+class EvidenciaAprendizajeAdmin(SoloAdministracion, admin.ModelAdmin):
+    """El trabajo diario se hace en Panel → Boletines → curso → Propósitos y evidencias. Aquí, consulta y ajustes masivos."""
+
+    list_display = ("texto", "materia", "curso", "orden")
+    list_select_related = ("materia", "curso__anio")
+    list_filter = ("curso__anio", "curso", "materia")
+    search_fields = ("texto",)
+
+    def has_delete_permission(self, request, obj=None):
+        # Una evidencia ya calificada no se borra (los boletines la necesitan).
+        return es_admin(request.user) and not (obj and obj.calificaciones.exists())
+
+
+@admin.register(CalificacionEvidencia)
+class CalificacionEvidenciaAdmin(SoloAdministracion, admin.ModelAdmin):
+    list_display = ("matricula", "evidencia", "periodo", "valor", "actualizada", "registrada_por")
+    list_select_related = ("matricula__estudiante", "matricula__curso__anio", "evidencia__materia", "periodo__anio", "registrada_por")
+    list_filter = ("periodo", "valor", "evidencia__materia", "matricula__curso")
+    search_fields = ("matricula__estudiante__nombres", "matricula__estudiante__apellidos")
+    readonly_fields = ("registrada_por",)
 
 
 @admin.register(InformePeriodo)

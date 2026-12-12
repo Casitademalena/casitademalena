@@ -1,0 +1,64 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Propósitos y evidencias · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}?anio={{ curso.anio_id }}">Boletines {{ curso.anio }}</a><span>›</span><a href="{% url 'g_boletines_curso' curso.pk %}{% if periodo_q %}?periodo={{ periodo_q }}{% endif %}">{{ curso.nombre }}</a><span>›</span><span>Propósitos y evidencias</span></nav>
+<header class="cab-modulo mod-boletines">
+  <span class="cab-icono">{% icono "layers" %}</span>
+  <div class="cab-texto"><h1>Propósitos y evidencias · {{ curso.nombre }} · {{ curso.anio }}</h1><p>Las evidencias de aprendizaje son las mismas en los 4 periodos del año. Los docentes las califican «Logrado» o «En proceso».</p></div>
+</header>
+{% if not puede_editar %}<div class="aviso"><strong>Solo consulta.</strong> La rectoría o la secretaría crean y editan los propósitos y sus evidencias.</div>{% endif %}
+
+{% if puede_editar and not hay and origenes %}
+<form method="post" class="aviso">{% csrf_token %}<input type="hidden" name="accion" value="copiar">
+  <strong>¿Copiar los propósitos y evidencias de otro curso?</strong>
+  <select name="origen" style="width:auto;display:inline-block">{% for c in origenes %}<option value="{{ c.pk }}">{{ c.nombre }} · {{ c.anio }}</option>{% endfor %}</select>
+  <button class="boton sec" type="submit">Copiar</button>
+</form>
+{% endif %}
+
+{% if bloques %}
+<form method="post">{% csrf_token %}<input type="hidden" name="accion" value="guardar">
+  {% for b in bloques %}
+  <section class="bloque">
+    <div class="bloque-cab"><h3>Propósito: {{ b.materia }}</h3>
+      <small>{% if b.docente %}Lo califica {{ b.docente.get_full_name|default:b.docente.username }}{% else %}<strong class="errores">Sin docente: nadie puede calificarlo todavía</strong>{% endif %} · {{ b.evidencias|length }} evidencia{{ b.evidencias|length|pluralize }}</small></div>
+    <div class="bloque-cuerpo">
+      {% for ev in b.evidencias %}
+      <div class="campo evidencia-edicion">
+        <label for="ev_{{ ev.pk }}">Evidencia {{ forloop.counter }}</label>
+        {% if puede_editar %}<textarea name="ev_{{ ev.pk }}" id="ev_{{ ev.pk }}" rows="2">{{ ev.texto }}</textarea>
+        <label class="mini"><input type="checkbox" name="del_{{ ev.pk }}" value="1"> Eliminar</label>
+        {% else %}<p style="margin:0">{{ ev.texto|linebreaksbr }}</p>{% endif %}
+      </div>
+      {% empty %}
+      <p class="ayuda" style="margin:0 0 .5rem">Este propósito aún no tiene evidencias de aprendizaje.</p>
+      {% endfor %}
+      {% if puede_editar %}
+      <div class="campo"><label for="nuevas_{{ b.materia.pk }}">Agregar evidencias (una por línea)</label>
+        <textarea name="nuevas_{{ b.materia.pk }}" id="nuevas_{{ b.materia.pk }}" rows="3" placeholder="Ej: Reconoce y nombra sus emociones."></textarea></div>
+      <div class="campo"><label for="doc_{{ b.materia.pk }}">Docente que lo califica</label>
+        <select name="doc_{{ b.materia.pk }}" id="doc_{{ b.materia.pk }}"><option value="">{% if b.docente %}— sin cambios —{% else %}— elegir —{% endif %}</option>{% for d in docentes %}<option value="{{ d.pk }}" {% if d == b.docente %}selected{% endif %}>{{ d.get_full_name|default:d.username }}</option>{% endfor %}</select></div>
+      {% endif %}
+    </div>
+  </section>
+  {% endfor %}
+  {% if puede_editar %}<div class="barra-fija"><button class="boton rojo" type="submit">Guardar evidencias</button><span class="ayuda">Una evidencia que ya tiene calificaciones no se puede eliminar.</span></div>{% endif %}
+</form>
+{% else %}
+<div class="vacio"><strong>Este curso aún no tiene propósitos.</strong>{% if puede_editar %}<br>Agrégalos abajo, uno por uno con sus evidencias, o marca varios a la vez al editar el curso en «Cursos y periodos».{% endif %}</div>
+{% endif %}
+
+{% if puede_editar %}
+<form method="post" class="bloque" style="padding:1.1rem;margin-top:1.5rem">{% csrf_token %}<input type="hidden" name="accion" value="nuevo_proposito">
+  <h3 style="margin-top:0">Nuevo propósito con sus evidencias</h3>
+  <div class="filtros" style="background:#fff;border:0;padding:0">
+    {% if catalogo %}<div class="campo"><label for="existente">Propósito que ya existe</label><select name="existente" id="existente"><option value="">— escribir uno nuevo —</option>{% for m in catalogo %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select></div>{% endif %}
+    <div class="campo"><label for="nombre">{% if catalogo %}o nombre del propósito nuevo{% else %}Nombre del propósito{% endif %}</label><input type="text" name="nombre" id="nombre" maxlength="80" placeholder="Ej: Las niñas y los niños construyen su identidad…"></div>
+    <div class="campo"><label for="docente">Docente que lo califica</label><select name="docente" id="docente"><option value="">— elegir —</option>{% for d in docentes %}<option value="{{ d.pk }}" {% if d == curso.director %}selected{% endif %}>{{ d.get_full_name|default:d.username }}</option>{% endfor %}</select></div>
+  </div>
+  <div class="campo"><label for="evidencias_nuevas">Evidencias de aprendizaje (una por línea, todas las que necesites)</label>
+    <textarea name="evidencias_nuevas" id="evidencias_nuevas" rows="5" required></textarea></div>
+  <button class="boton rojo" type="submit">Crear propósito</button>
+</form>
+{% endif %}
+{% endblock %}

@@ -39,11 +39,24 @@ def curso_permitido(user, curso_id):
 
 
 def materias_de(user, curso):
-    """Dimensiones que la persona puede calificar en ese curso."""
+    """Propósitos que la persona puede calificar en ese curso (los que tiene asignados; la administración, todos)."""
     asign = AsignacionDocente.objects.filter(curso=curso)
     if not es_admin(user):
         asign = asign.filter(docente=user)
     ids = asign.values_list("materia_id", flat=True)
+    return Materia.objects.filter(pk__in=ids).order_by("orden", "nombre")
+
+
+def ve_todo_el_curso(user, curso):
+    """La administración y el director(a) de grupo ven todas las calificaciones del curso, aunque no las hayan asignado."""
+    return es_admin(user) or curso.director_id == user.pk
+
+
+def materias_visibles(user, curso):
+    """Propósitos que la persona ve en el boletín del curso: los suyos, o todos si dirige el curso."""
+    if not ve_todo_el_curso(user, curso):
+        return materias_de(user, curso)
+    ids = AsignacionDocente.objects.filter(curso=curso).values_list("materia_id", flat=True)
     return Materia.objects.filter(pk__in=ids).order_by("orden", "nombre")
 
 

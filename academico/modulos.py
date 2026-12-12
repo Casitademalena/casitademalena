@@ -12,8 +12,7 @@ class Modulo:
 
 _LISTA = [
     # --- Módulos de acudientes ---
-    Modulo("boletines", "Boletines", "file-text", "Informe descriptivo por dimensiones de cada periodo"),
-    Modulo("parciales", "Notas parciales", "clipboard-list", "Actividades, talleres y evaluaciones"),
+    Modulo("boletines", "Boletines", "file-text", "Propósitos y evidencias de aprendizaje de cada periodo"),
     Modulo("tareas", "Tareas y actividades", "calendar", "Calendario con lo que hay que entregar"),
     Modulo("observador", "Observador", "eye", "Reconocimientos, compromisos y anotaciones"),
     Modulo("asistencia", "Asistencia", "user-check", "Inasistencias, excusas y llegadas tarde"),
@@ -24,11 +23,9 @@ _LISTA = [
     Modulo("certificados", "Certificados de estudio", "award", "Constancias de que estudia o estudió en el colegio"),
     Modulo("documentos", "Documentos del colegio", "folder", "Circulares, manual de convivencia y más"),
     # --- Módulos solo para docentes y administrativos ---
-    Modulo("calificar", "Calificar un curso", "pencil", "Registra una nota parcial para todo el curso de una vez"),
-    Modulo("ver_parciales", "Ver notas parciales", "clipboard-list", "Año → curso → niño: las notas parciales que registraste"),
     Modulo("tomar_asistencia", "Tomar asistencia", "user-check", "Marca faltas, excusas y retardos del día"),
     Modulo("firma", "Mi firma", "pencil", "Tu firma en imagen: se pone sola en boletines y certificados"),
-    Modulo("docentes", "Docentes", "users", "Asigna cursos, dimensiones y dirección de grupo"),
+    Modulo("docentes", "Docentes", "users", "Asigna cursos, propósitos y dirección de grupo"),
     Modulo("familias", "Familias y vínculos", "link", "Asigna estudiantes a la cuenta de cada acudiente"),
     Modulo("estudiantes", "Estudiantes y matrículas", "users", "Fichas, fotos y matrículas"),
     Modulo("usuarios", "Usuarios", "id-card", "Cuentas de acudientes, docentes y administrativos"),

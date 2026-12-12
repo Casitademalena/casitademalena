@@ -4,8 +4,8 @@ from django.core.management.base import BaseCommand
 from cuentas.models import Usuario
 
 ACADEMICO = ["aniolectivo", "grado", "curso", "materia", "asignaciondocente", "periodo", "estudiante", "matricula", "vinculo",
-            "nota", "notaparcial", "tarea", "observacion", "asistencia", "prematricula",
-            "logro", "calificacionlogro", "informeperiodo",
+            "nota", "tarea", "observacion", "asistencia", "prematricula",
+            "logro", "calificacionlogro", "evidenciaaprendizaje", "calificacionevidencia", "informeperiodo",
             "configuracionpension", "pago", "documento", "certificado"]
 
 
@@ -33,7 +33,6 @@ class Command(BaseCommand):
         doc, _ = Group.objects.get_or_create(name="Docentes")
         doc.permissions.set(
             list(perms("nota", ["view"]))
-            + list(perms("notaparcial", ["add", "change", "view"]))
             + list(perms("tarea", ["add", "change", "view"]))
             + list(perms("observacion", ["add", "change", "view"]))
             + list(perms("matricula", ["view"]))

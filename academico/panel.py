@@ -10,9 +10,9 @@ from django.shortcuts import redirect, render
 from django.urls import reverse
 from django.utils import timezone
 
-from .acceso import anio_elegido
+
 from .models import (
-    Asistencia, AsignacionDocente, Curso, Matricula, NotaParcial, Periodo, Prematricula,
+    Asistencia, Curso, Matricula, Prematricula,
 )
 from .modulos import MODULOS
 
@@ -55,15 +55,11 @@ def panel(request):
         n = InformePeriodo.objects.filter(estado=InformePeriodo.Estado.DEVUELTO, matricula__curso__director=u).count()
         insignia_bol = f"{n} devuelto{'s' if n > 1 else ''}" if n else None
     academico = [
-        _tile("boletines", reverse("g_boletines"), desc="Año → curso → niño: califica, firma y aprueba boletines", insignia=insignia_bol),
-        _tile("estudiantes", reverse("g_estudiantes"), titulo="Estudiantes", desc="Ficha de cada niño con sus dimensiones y docentes"),
+        _tile("boletines", reverse("g_boletines"), desc="Año → curso → niño: califica evidencias de aprendizaje, firma y aprueba boletines", insignia=insignia_bol),
+        _tile("estudiantes", reverse("g_estudiantes"), titulo="Estudiantes", desc="Ficha de cada niño con sus propósitos y docentes"),
         _tile("tomar_asistencia", reverse("g_asistencia"), desc="Marca faltas, excusas y retardos del día"),
         _tile("observador", reverse("g_observador"), desc="Reconocimientos y anotaciones por niño"),
         _tile("tareas", reverse("g_tareas"), desc="Programa actividades por curso"),
-        _tile("calificar", reverse("calificar"), desc="Nota parcial a todo el curso en una sola pantalla"),
-        _tile("ver_parciales", reverse("g_parciales"),
-              desc="Año → curso → niño: todas las notas parciales por dimensión" if es_admin
-              else "Año → curso → niño: las notas parciales que tú registraste"),
     ]
     comunicacion = [
         _tile("mensajes", reverse("mensajes"), desc="Escribe a un curso o a una familia; responden solo a ti",
@@ -95,7 +91,7 @@ def panel(request):
         if u.has_perm("cuentas.view_usuario"):
             gestion.append(_tile("usuarios", reverse("admin:cuentas_usuario_changelist"), desc="Crea cuentas de acudientes, docentes y administrativos"))
         if puede("view", "curso"):
-            gestion.append(_tile("estructura", _admin("curso"), desc="Años, grados, cursos, dimensiones y periodos"))
+            gestion.append(_tile("estructura", _admin("curso"), desc="Años, grados, cursos, propósitos y periodos"))
         gestion.append(_tile("exportar", reverse("exportar")))
         if puede("change", "configuracioncolegio"):
             gestion.append(_tile("configuracion", _admin("configuracioncolegio"), titulo="Datos del colegio", desc="Logo, NIT, DANE, rector(a): salen en boletines y certificados"))
@@ -103,82 +99,6 @@ def panel(request):
         secciones.append({"titulo": "Administración", "tiles": gestion})
 
     return render(request, "academico/panel.html", {"secciones": secciones})
-
-
-# ----------------------------------------------------------------- calificar
-def _leer_nota(texto):
-    from .gestion import leer_valor
-    return leer_valor(texto)
-
-
-@staff_requerido
-def calificar(request):
-    u = request.user
-    anio, anios = anio_elegido(request)  # por defecto el año vigente; se puede elegir otro
-    asignaciones = AsignacionDocente.objects.filter(curso__anio=anio).select_related("curso", "materia")
-    if not u.es_administrativo:
-        asignaciones = asignaciones.filter(docente=u)
-    asignaciones = list(asignaciones.order_by("curso__nombre", "materia__nombre"))
-    periodos = list(Periodo.objects.filter(anio=anio).order_by("numero"))
-    if not u.es_administrativo:
-        periodos = [p for p in periodos if not p.cerrado]
-
-    datos = request.POST if request.method == "POST" else request.GET
-    asignacion = next((a for a in asignaciones if str(a.pk) == datos.get("asignacion")), None)
-    periodo = next((p for p in periodos if str(p.pk) == datos.get("periodo")), None) or (periodos[0] if periodos else None)
-    ctx = {
-        "modulo": MODULOS["calificar"], "asignaciones": asignaciones, "periodos": periodos, "anio": anio, "anios": anios,
-        "asignacion": asignacion, "periodo": periodo, "tipos": NotaParcial.Tipo.choices,
-        "hoy": timezone.localdate(), "tipo": datos.get("tipo") or NotaParcial.Tipo.ACTIVIDAD,
-        "titulo": datos.get("titulo", ""), "fecha": datos.get("fecha") or timezone.localdate().isoformat(),
-    }
-    if not (asignacion and periodo):
-        return render(request, "academico/calificar.html", ctx)
-
-    matriculas = list(
-        Matricula.objects.filter(curso=asignacion.curso, estado=Matricula.Estado.ACTIVA)
-        .select_related("estudiante").order_by("estudiante__apellidos", "estudiante__nombres")
-    )
-    filas = [{"matricula": m, "valor": "", "comentario": "", "error": None} for m in matriculas]
-
-    if request.method == "POST":
-        errores_generales = []
-        if ctx["tipo"] not in NotaParcial.Tipo.values:
-            errores_generales.append("Elige un tipo de nota válido.")
-        try:
-            fecha = date.fromisoformat(ctx["fecha"])
-        except ValueError:
-            errores_generales.append("La fecha no es válida.")
-            fecha = None
-        nuevas = []
-        for fila in filas:
-            m = fila["matricula"]
-            fila["valor"] = request.POST.get(f"v_{m.pk}", "").strip()
-            fila["comentario"] = request.POST.get(f"c_{m.pk}", "").strip()[:250]
-            valor, error = _leer_nota(fila["valor"])
-            fila["error"] = error
-            if valor is not None:
-                nuevas.append(NotaParcial(
-                    matricula=m, materia=asignacion.materia, periodo=periodo, tipo=ctx["tipo"],
-                    titulo=ctx["titulo"][:120], fecha=fecha, valor=valor, observacion=fila["comentario"], registrada_por=u,
-                ))
-        if not nuevas and not errores_generales and not any(f["error"] for f in filas):
-            errores_generales.append("Escribe al menos una nota para guardar.")
-        if errores_generales or any(f["error"] for f in filas):
-            for e in errores_generales:
-                messages.error(request, e)
-            if any(f["error"] for f in filas):
-                messages.error(request, "Revisa las notas marcadas en rojo. No se guardó nada todavía.")
-        else:
-            with transaction.atomic():
-                NotaParcial.objects.bulk_create(nuevas)
-            messages.success(
-                request,
-                f"Listo: se guardaron {len(nuevas)} notas ({NotaParcial.Tipo(ctx['tipo']).label}) de {asignacion.materia} en {asignacion.curso.nombre}.",
-            )
-            return redirect(f"{reverse('calificar')}?asignacion={asignacion.pk}&periodo={periodo.pk}")
-    ctx["filas"] = filas
-    return render(request, "academico/calificar.html", ctx)
 
 
 # ----------------------------------------------------------------- asistencia

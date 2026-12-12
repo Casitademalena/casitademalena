@@ -77,7 +77,11 @@ class Curso(models.Model):
 
 
 class Materia(models.Model):
-    """Dimensión o área que se evalúa en el boletín (Dimensión Cognitiva, Comportamiento, Lengua Inglesa...)."""
+    """
+    Propósito que se evalúa en el boletín (antes «dimensión»). El propósito no se califica: se califican sus
+    evidencias de aprendizaje (EvidenciaAprendizaje), que crea la administración en cada curso.
+    El nombre interno «Materia» se conserva para no tocar las tablas ni los datos ya guardados.
+    """
 
     nombre = models.CharField(max_length=80, unique=True)
     orden = models.PositiveSmallIntegerField(default=0, help_text="Orden en que aparece en el boletín.")
@@ -86,8 +90,8 @@ class Materia(models.Model):
     )
 
     class Meta:
-        verbose_name = "dimensión o área"
-        verbose_name_plural = "dimensiones y áreas"
+        verbose_name = "propósito"
+        verbose_name_plural = "propósitos"
         ordering = ["orden", "nombre"]
 
     def __str__(self):
@@ -95,14 +99,14 @@ class Materia(models.Model):
 
 
 class AsignacionDocente(models.Model):
-    """Qué docente dicta qué materia en qué curso. Define qué notas puede registrar."""
+    """Qué docente califica qué propósito en qué curso. Define qué evidencias de aprendizaje puede calificar."""
 
     docente = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="asignaciones",
         limit_choices_to={"rol": "DOCENTE"},
     )
     curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="asignaciones")
-    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="asignaciones")
+    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="asignaciones", verbose_name="propósito")
 
     class Meta:
         verbose_name = "asignación de docente"
@@ -317,6 +321,11 @@ VALIDADORES_VALOR = [MinValueValidator(VALOR_MIN), MaxValueValidator(VALOR_MAX)]
 
 
 class Nota(models.Model):
+    """
+    FORMATO ANTERIOR del boletín (dimensiones con valoración de 0 a 100). Ya no se crean notas nuevas: se conservan
+    para que los boletines ya emitidos se sigan viendo e imprimiendo tal como salieron.
+    """
+
     matricula = models.ForeignKey(Matricula, on_delete=models.PROTECT, related_name="notas")
     materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="notas")
     periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="notas")
@@ -328,8 +337,8 @@ class Nota(models.Model):
     actualizada = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "valoración de periodo (boletín)"
-        verbose_name_plural = "valoraciones de periodo (boletín)"
+        verbose_name = "valoración numérica (formato anterior)"
+        verbose_name_plural = "valoraciones numéricas (formato anterior)"
         ordering = ["periodo", "materia"]
         constraints = [models.UniqueConstraint(fields=["matricula", "materia", "periodo"], name="nota_unica")]
 
@@ -484,6 +493,11 @@ class FotoEstudiante(models.Model):
 #  Notas parciales
 # ======================================================================
 class NotaParcial(models.Model):
+    """
+    RETIRADO: el módulo de notas parciales ya no existe en la plataforma. La tabla se conserva (no se ve en
+    ninguna pantalla) para no borrar datos sin aviso; sigue entrando en la copia de seguridad.
+    """
+
     class Tipo(models.TextChoices):
         ACTIVIDAD = "ACTIVIDAD", "Actividad"
         EVALUACION = "EVALUACION", "Evaluación"
@@ -658,6 +672,7 @@ class Prematricula(models.Model):
 # ======================================================================
 class Logro(models.Model):
     """
+    FORMATO ANTERIOR (reemplazado por EvidenciaAprendizaje). Se conserva solo para mostrar los boletines ya emitidos.
     Lo que se evalúa en una dimensión de un curso durante TODO el año (el mismo logro en los 4 periodos).
     Cada logro tiene un porcentaje y una descripción sugerida por nivel de desempeño.
     Se copian de un curso a otro o al año siguiente.
@@ -681,8 +696,8 @@ class Logro(models.Model):
                     "desc_aceptable", "desc_deficiente")
 
     class Meta:
-        verbose_name = "logro"
-        verbose_name_plural = "logros"
+        verbose_name = "logro (formato anterior)"
+        verbose_name_plural = "logros (formato anterior)"
         ordering = ["curso", "materia", "orden", "id"]
 
     def descripcion_sugerida(self, valor):
@@ -713,8 +728,8 @@ class CalificacionLogro(models.Model):
     actualizada = models.DateTimeField(auto_now=True)
 
     class Meta:
-        verbose_name = "calificación de logro"
-        verbose_name_plural = "calificaciones de logros"
+        verbose_name = "calificación de logro (formato anterior)"
+        verbose_name_plural = "calificaciones de logros (formato anterior)"
         constraints = [models.UniqueConstraint(fields=["matricula", "logro", "periodo"], name="calificacion_logro_periodo_unica")]
 
     @property
@@ -723,6 +738,61 @@ class CalificacionLogro(models.Model):
 
     def __str__(self):
         return f"{self.matricula.estudiante} · {self.logro.texto} · P{self.periodo.numero}: {self.valor}"
+
+
+# ======================================================================
+#  Propósitos y evidencias de aprendizaje
+# ======================================================================
+# Resoluciones que cita el boletín (formato actual) en el encabezado.
+NORMA_BOLETIN = (
+    "Resolución de Funcionamiento No. N. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca"
+)
+
+
+class EvidenciaAprendizaje(models.Model):
+    """
+    Lo que se observa de un propósito en un curso durante TODO el año (la misma evidencia en los 4 periodos).
+    La crea la administración (rectoría o secretaría); los docentes la califican «Logrado» o «En proceso».
+    """
+
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="evidencias")
+    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="evidencias", verbose_name="propósito")
+    texto = models.TextField("evidencia de aprendizaje")
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "evidencia de aprendizaje"
+        verbose_name_plural = "evidencias de aprendizaje"
+        ordering = ["curso", "materia__orden", "materia__nombre", "orden", "id"]
+
+    def copiar_a(self, curso):
+        return EvidenciaAprendizaje.objects.create(curso=curso, materia=self.materia, texto=self.texto, orden=self.orden)
+
+    def __str__(self):
+        return f"{self.curso} · {self.materia}: {self.texto[:80]}"
+
+
+class CalificacionEvidencia(models.Model):
+    class Valor(models.TextChoices):
+        LOGRADO = "LOGRADO", "Logrado"
+        EN_PROCESO = "EN_PROCESO", "En proceso"
+
+    matricula = models.ForeignKey(Matricula, on_delete=models.PROTECT, related_name="calificaciones_evidencia")
+    evidencia = models.ForeignKey(EvidenciaAprendizaje, on_delete=models.PROTECT, related_name="calificaciones")
+    periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="calificaciones_evidencia")
+    valor = models.CharField(max_length=10, choices=Valor.choices)
+    registrada_por = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", editable=False
+    )
+    actualizada = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "calificación de evidencia"
+        verbose_name_plural = "calificaciones de evidencias"
+        constraints = [models.UniqueConstraint(fields=["matricula", "evidencia", "periodo"], name="calificacion_evidencia_unica")]
+
+    def __str__(self):
+        return f"{self.matricula.estudiante} · P{self.periodo.numero} · {self.get_valor_display()}"
 
 
 class InformePeriodo(models.Model):

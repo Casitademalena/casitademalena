@@ -1,10 +1,42 @@
-"""Arma el boletín descriptivo de un estudiante (mismo formato del boletín impreso del colegio)."""
+"""
+Arma el boletín de un estudiante.
+
+Formato actual: propósitos → evidencias de aprendizaje, cada una «Logrado» o «En proceso».
+El propósito no se califica.
+
+Formato anterior (dimensiones → logros con valoración de 0 a 100): los boletines que se diligenciaron así se siguen
+mostrando tal como salieron. Un boletín es del formato anterior si tiene valoraciones numéricas y ninguna
+evidencia calificada.
+"""
 from collections import defaultdict
 from decimal import ROUND_HALF_UP, Decimal
 
 from .models import (
-    Asistencia, CalificacionLogro, InformePeriodo, Logro, Materia, Matricula, Nota, desempeno, letra, texto_escala,
+    AsignacionDocente, Asistencia, CalificacionEvidencia, CalificacionLogro, EvidenciaAprendizaje, InformePeriodo,
+    Logro, Materia, Matricula, NORMA_BOLETIN, Nota, desempeno, letra, texto_escala,
 )
+
+VALORES = dict(CalificacionEvidencia.Valor.choices)
+
+
+def formato_anterior_ids(mat_ids, periodo):
+    """Matrículas cuyo boletín de ese periodo quedó en el formato anterior (con valoraciones numéricas)."""
+    con_notas = set(Nota.objects.filter(matricula_id__in=mat_ids, periodo=periodo).values_list("matricula_id", flat=True))
+    if not con_notas:
+        return set()
+    con_evidencias = set(CalificacionEvidencia.objects.filter(matricula_id__in=con_notas, periodo=periodo)
+                         .values_list("matricula_id", flat=True))
+    return con_notas - con_evidencias
+
+
+def es_formato_anterior(matricula, periodo):
+    return matricula.pk in formato_anterior_ids([matricula.pk], periodo)
+
+
+def propositos_del_curso(curso):
+    """Propósitos que se califican en el curso: los que tienen docente asignado, en el orden del boletín."""
+    ids = AsignacionDocente.objects.filter(curso=curso).values_list("materia_id", flat=True)
+    return list(Materia.objects.filter(pk__in=ids).order_by("orden", "nombre"))
 
 
 def redondear(valor):
@@ -99,17 +131,77 @@ def construir(matricula: Matricula, periodo, periodos):
     return construir_varios([matricula], periodo, periodos)[0]
 
 
+def _comunes(informe, curso, matricula, periodo, asistencias):
+    docente = informe.enviado_por if informe.enviado_por_id else curso.director
+    return {
+        "matricula": matricula, "estudiante": matricula.estudiante, "curso": curso, "periodo": periodo,
+        "asistencia": _fila_asistencia(asistencias.get(matricula.pk, []), periodo),
+        "observaciones": informe.observaciones,
+        "informe": informe,
+        "firma_docente": docente if informe.estado in ("ENVIADO", "APROBADO") else None,
+        "nombre_docente": docente.get_full_name() if docente else "",
+        "firma_rector": informe.aprobado_por if informe.aprobado else None,
+        "codigo": informe.codigo,
+    }
+
+
 def construir_varios(matriculas, periodo, periodos):
     """
     Boletines de varios estudiantes del MISMO curso con un número fijo de consultas (no una tanda por niño).
-    periodos: los periodos que se muestran como columnas (para acudientes, solo los publicados).
-    periodo: el periodo del informe (sus logros se detallan).
+    periodos: los periodos publicados (solo los usa el formato anterior, que los muestra como columnas).
+    periodo: el periodo del informe.
     """
     if not matriculas:
         return []
     curso = matriculas[0].curso
     for m in matriculas:
         m.curso = curso  # todas son del mismo curso: evita una consulta por niño
+    ids = [m.pk for m in matriculas]
+    anteriores = formato_anterior_ids(ids, periodo)
+    asistencias = _asistencias(ids, periodo)
+    informes = informes_de(matriculas, periodo)
+    viejos = {r["matricula"].pk: r for r in _construir_anterior(
+        [m for m in matriculas if m.pk in anteriores], periodo, periodos, informes, asistencias)}
+
+    nuevas = [m for m in matriculas if m.pk not in anteriores]
+    nuevos = {}
+    if nuevas:
+        asignados = {a.materia_id: a.docente for a in AsignacionDocente.objects.filter(curso=curso).select_related("docente", "materia")}
+        evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso).select_related("materia")
+                          .order_by("materia__orden", "materia__nombre", "orden", "id"))
+        calif = defaultdict(dict)
+        for mat_id, ev_id, valor in CalificacionEvidencia.objects.filter(
+                matricula_id__in=[m.pk for m in nuevas], periodo=periodo).values_list("matricula_id", "evidencia_id", "valor"):
+            calif[mat_id][ev_id] = valor
+        calificadas_por_prop = defaultdict(set)  # propósitos con algo calificado (aunque hoy no tengan docente)
+        for mat_id, por_ev in calif.items():
+            for ev in evidencias:
+                if ev.pk in por_ev:
+                    calificadas_por_prop[mat_id].add(ev.materia_id)
+        for matricula in nuevas:
+            mias = calif.get(matricula.pk, {})
+            grupos = {}
+            for ev in evidencias:
+                if ev.materia_id not in asignados and ev.materia_id not in calificadas_por_prop[matricula.pk]:
+                    continue
+                g = grupos.setdefault(ev.materia_id, {"materia": ev.materia, "docente": asignados.get(ev.materia_id), "evidencias": []})
+                valor = mias.get(ev.pk)
+                g["evidencias"].append({"evidencia": ev, "texto": ev.texto, "valor": valor, "etiqueta": VALORES.get(valor, "")})
+            propositos = list(grupos.values())
+            for g in propositos:
+                g["logradas"] = sum(1 for e in g["evidencias"] if e["valor"] == "LOGRADO")
+                g["total"] = len(g["evidencias"])
+            nuevos[matricula.pk] = _comunes(informes[matricula.pk], curso, matricula, periodo, asistencias) | {
+                "formato": "actual", "propositos": propositos, "norma": NORMA_BOLETIN,
+            }
+    return [viejos.get(m.pk) or nuevos[m.pk] for m in matriculas]
+
+
+def _construir_anterior(matriculas, periodo, periodos, informes, asistencias):
+    """Boletín del formato anterior (dimensiones → logros con valoración de 0 a 100), tal como se emitió."""
+    if not matriculas:
+        return []
+    curso = matriculas[0].curso
     ids = [m.pk for m in matriculas]
     periodos = [p for p in periodos if p.numero <= periodo.numero]
 
@@ -125,8 +217,6 @@ def construir_varios(matriculas, periodo, periodos):
 
     todas_ids = {mid for v in valores.values() for mid in v} | {lg.materia_id for lg in logros}
     materias = list(Materia.objects.filter(pk__in=todas_ids).order_by("orden", "nombre"))
-    asistencias = _asistencias(ids, periodo)
-    informes = informes_de(matriculas, periodo)
     proms = promedios_curso(curso, periodo)
     escala = texto_escala()
 
@@ -152,20 +242,10 @@ def construir_varios(matriculas, periodo, periodos):
                 "logros": logros_por_materia.get(materia.pk, []),
             })
         por_periodo = [media([d["celdas"][i]["valor"] if d["celdas"][i] else None for d in dimensiones]) for i in range(len(periodos))]
-        informe = informes[matricula.pk]
-        docente = informe.enviado_por if informe.enviado_por_id else curso.director
-        resultado.append({
-            "matricula": matricula, "estudiante": matricula.estudiante, "curso": curso,
-            "periodo": periodo, "periodos": periodos, "dimensiones": dimensiones,
+        resultado.append(_comunes(informes[matricula.pk], curso, matricula, periodo, asistencias) | {
+            "formato": "anterior", "periodos": periodos, "dimensiones": dimensiones,
             "promedios": [celda(v) if v is not None else None for v in por_periodo],
             "promedio_general": media(por_periodo),
-            "asistencia": _fila_asistencia(asistencias.get(matricula.pk, []), periodo),
-            "observaciones": informe.observaciones,
-            "informe": informe,
-            "firma_docente": docente if informe.estado in ("ENVIADO", "APROBADO") else None,
-            "nombre_docente": docente.get_full_name() if docente else "",
-            "firma_rector": informe.aprobado_por if informe.aprobado else None,
-            "codigo": informe.codigo,
             "puesto": _puesto(proms, matricula.pk),
             "escala": escala,
         })

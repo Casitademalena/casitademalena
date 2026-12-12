@@ -17,6 +17,7 @@ body.impresion { background: #f3f4f6; }
 .bol-tabla .desc { color: #374151; }
 .bol-dim td { background: var(--azul-claro); font-weight: 700; color: var(--azul); }
 .bol-tabla tfoot td { background: var(--rojo-claro); font-weight: 800; }
+.bol-evidencias .marca-ev { width: 6.5em; font-weight: 800; font-size: 1.1em; color: var(--azul); }
 .letra { font-weight: 700; font-size: .9em; }
 .bol-pie { display: flex; gap: 16px; margin-top: 10px; align-items: flex-start; flex-wrap: wrap; }
 .bol-obs { flex: 1; min-width: 200px; }

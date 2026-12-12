@@ -18,7 +18,7 @@ from pagos.models import Pago
 
 from . import flujo
 from .models import (
-    AnioLectivo, AsignacionDocente, CalificacionLogro, Curso, Estudiante, InformePeriodo, Logro, Matricula, Nota,
+    AnioLectivo, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, InformePeriodo, Matricula,
     Periodo,
 )
 from .tests_nuevos import Base
@@ -39,22 +39,25 @@ class AtaquesTest(Base):
         super().setUpTestData()
         call_command("crear_grupos", verbosity=0)
         cls.admin = Usuario.objects.create_superuser("jefe", password="x")
-        cls.logro_ajeno = Logro.objects.create(curso=cls.otro_curso, materia=cls.cog, texto="Ajeno", porcentaje=100)
+        cls.logro_ajeno = EvidenciaAprendizaje.objects.create(curso=cls.otro_curso, materia=cls.cog, texto="Ajeno")
 
     def test_docente_no_entra_a_logros_ni_calificaciones_por_el_admin(self):
         self.entrar("prof")
-        for url in ["/admin/academico/logro/", "/admin/academico/logro/add/", f"/admin/academico/logro/{self.logro_ajeno.pk}/change/",
-                    "/admin/academico/calificacionlogro/", "/admin/academico/informeperiodo/", "/admin/academico/nota/add/"]:
-            self.assertEqual(self.client.get(url).status_code, 403, url)
-        r = self.client.post(f"/admin/academico/logro/{self.logro_ajeno.pk}/change/",
-                             {"curso": self.otro_curso.pk, "materia": self.cog.pk, "texto": "HACKEADO", "porcentaje": 100, "orden": 1})
+        e = "/admin/academico/evidenciaaprendizaje/"
+        for url in ["/admin/academico/logro/", "/admin/academico/logro/add/", e, f"{e}add/", f"{e}{self.logro_ajeno.pk}/change/",
+                    "/admin/academico/calificacionlogro/", "/admin/academico/calificacionevidencia/",
+                    "/admin/academico/informeperiodo/", "/admin/academico/nota/add/", "/admin/academico/notaparcial/"]:
+            self.assertIn(self.client.get(url).status_code, (403, 404), url)
+        r = self.client.post(f"{e}{self.logro_ajeno.pk}/change/",
+                             {"curso": self.otro_curso.pk, "materia": self.cog.pk, "texto": "HACKEADO", "orden": 1})
         self.assertEqual(r.status_code, 403)
         self.logro_ajeno.refresh_from_db()
         self.assertEqual(self.logro_ajeno.texto, "Ajeno")
 
     def test_grupo_docentes_sin_permisos_peligrosos(self):
         codigos = set(Group.objects.get(name="Docentes").permissions.values_list("codename", flat=True))
-        self.assertFalse(codigos & {"change_logro", "add_calificacionlogro", "change_nota", "add_nota"})
+        self.assertFalse(codigos & {"change_logro", "add_calificacionlogro", "change_nota", "add_nota", "add_notaparcial",
+                                    "add_evidenciaaprendizaje", "change_evidenciaaprendizaje", "add_calificacionevidencia"})
 
     def test_secretaria_no_se_vuelve_superusuaria_ni_toca_al_superusuario(self):
         self.sec.groups.add(Group.objects.get(name="Secretaría"))
@@ -137,10 +140,8 @@ class AtaquesTest(Base):
 
 class ConcurrenciaTest(Base):
     def calificar(self):
-        for lg in (self.l1, self.l2):
-            CalificacionLogro.objects.create(matricula=self.m_ana, logro=lg, periodo=self.p2, valor=90)
-        Nota.recalcular(self.m_ana, self.cog, self.p2)
-        Nota.objects.create(matricula=self.m_ana, materia=self.ing, periodo=self.p2, valor=90)
+        for ev in (self.e1, self.e2, self.e3):
+            CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=ev, periodo=self.p2, valor="LOGRADO")
 
     def test_dos_aprobaciones_a_la_vez_solo_una_gana(self):
         self.calificar()
@@ -161,9 +162,9 @@ class ConcurrenciaTest(Base):
         self.entrar("prof")
         self.client.get(url)  # abre la página…
         InformePeriodo.objects.filter(pk=inf.pk).update(estado="APROBADO")  # …y mientras tanto la rectora aprueba
-        r = self.client.post(url, {"periodo": self.p2.pk, f"v_{self.l1.pk}": "10", f"v_{self.l2.pk}": "10"})
+        r = self.client.post(url, {"periodo": self.p2.pk, f"e_{self.e1.pk}": "EN_PROCESO", f"e_{self.e2.pk}": ""})
         self.assertEqual(r.status_code, 403)
-        self.assertEqual(CalificacionLogro.objects.get(matricula=self.m_ana, logro=self.l1, periodo=self.p2).valor, 90)
+        self.assertEqual(CalificacionEvidencia.objects.get(matricula=self.m_ana, evidencia=self.e1, periodo=self.p2).valor, "LOGRADO")
 
     def test_numero_de_certificado_no_se_repite(self):
         a = Certificado.objects.create(estudiante=self.ana, tipo="ACTIVO", texto="x")
@@ -214,10 +215,8 @@ class RendimientoTest(TestCase):
         for i in range(n):
             e = Estudiante.objects.create(documento=f"9{i:04d}", nombres=f"Nuevo{i}", apellidos="Prueba", fecha_nacimiento=date(2020, 1, 1))
             m = Matricula.objects.create(estudiante=e, curso=self.tr)
-            CalificacionLogro.objects.bulk_create([CalificacionLogro(matricula=m, logro=lg, periodo=self.p3, valor=90)
-                                                   for lg in Logro.objects.filter(curso=self.tr)])
-            for mat in AsignacionDocente.objects.filter(curso=self.tr).values_list("materia", flat=True):
-                Nota.objects.create(matricula=m, materia_id=mat, periodo=self.p3, valor=90)
+            CalificacionEvidencia.objects.bulk_create([CalificacionEvidencia(matricula=m, evidencia=ev, periodo=self.p3, valor="LOGRADO")
+                                                       for ev in EvidenciaAprendizaje.objects.filter(curso=self.tr)])
 
     def test_imprimir_boletines_del_curso(self):
         url = reverse("g_imprimir_boletines", args=[self.tr.pk]) + f"?periodo={self.p3.pk}"
@@ -257,23 +256,17 @@ class DemoCuatroAniosTest(TestCase):
         self.assertGreaterEqual(Usuario.objects.filter(rol="DOCENTE").count(), 6)
         self.assertEqual(Curso.objects.filter(anio__activo=True).count(), 4)
 
-    def test_logros_copiados_de_un_anio_al_siguiente(self):
-        textos = [set(Logro.objects.filter(curso__nombre="Jardín A", curso__anio__nombre=str(date.today().year + k)).values_list("texto", flat=True))
+    def test_evidencias_copiadas_de_un_anio_al_siguiente(self):
+        textos = [set(EvidenciaAprendizaje.objects.filter(curso__nombre="Jardín A", curso__anio__nombre=str(date.today().year + k)).values_list("texto", flat=True))
                   for k in (-3, 0)]
         self.assertTrue(textos[0])
         self.assertEqual(textos[0], textos[1])
 
     def test_se_puede_cargar_dos_veces(self):
-        n = CalificacionLogro.objects.count()
+        n = CalificacionEvidencia.objects.count()
+        self.assertTrue(n)
         call_command("cargar_demo", por_curso=3, verbosity=0, stdout=BytesIO_texto())
-        self.assertEqual(CalificacionLogro.objects.count(), n)
-
-    def test_calificar_curso_permite_elegir_anio(self):
-        self.client.login(username="docente", password="Demo-12345-xyz")
-        anterior = AnioLectivo.objects.get(nombre=str(date.today().year - 1))
-        r = self.client.get(reverse("calificar") + f"?anio={anterior.pk}")
-        self.assertContains(r, "(vigente)")
-        self.assertContains(r, "ya están cerrados")
+        self.assertEqual(CalificacionEvidencia.objects.count(), n)
 
 
 def BytesIO_texto():

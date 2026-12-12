@@ -1,7 +1,6 @@
 import calendar
 from collections import defaultdict
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
 from functools import wraps
 
 from django import forms
@@ -18,7 +17,7 @@ from django.views.decorators.http import require_POST
 from . import boletin
 from .models import (
     AnioLectivo, Asistencia, ConfiguracionColegio, Estudiante, FotoEstudiante, Grado, InformePeriodo, Matricula,
-    NotaParcial, Observacion, Periodo, Prematricula, Tarea, Vinculo,
+    Observacion, Periodo, Prematricula, Tarea, Vinculo,
 )
 from .modulos import MODULOS
 
@@ -54,13 +53,6 @@ def matricula_actual(estudiante):
         .select_related("curso", "curso__anio", "curso__director", "curso__grado")
         .first()
     )
-
-
-def promedio(valores):
-    valores = [Decimal(v) for v in valores]
-    if not valores:
-        return None
-    return (sum(valores) / len(valores)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def _hijo(request, estudiante_id, modulo, exigir_notas=False):
@@ -228,7 +220,7 @@ def estudiante_hub(request, estudiante_id):
         if debe:
             insignias["pagos"] = f"{len(debe)} {'mes' if len(debe) == 1 else 'meses'} pendiente{'s' if len(debe) > 1 else ''}"
 
-    claves = ["boletines", "parciales"] if vinculo.puede_ver_notas else []
+    claves = ["boletines"] if vinculo.puede_ver_notas else []
     claves += ["mensajes", "tareas", "observador", "asistencia", "pagos", "certificados", "prematricula", "datos"]
     urls = {"mensajes": reverse("mensajes") + f"?estudiante={est.pk}", "pagos": reverse("pagos_estudiante", args=[est.pk]),
             "certificados": reverse("certificados_estudiante", args=[est.pk])}
@@ -294,29 +286,6 @@ def verificar_boletin(request, codigo):
         e = inf.matricula.estudiante
         iniciales = " ".join(f"{p[0]}." for p in f"{e.nombres} {e.apellidos}".split())
     return render(request, "academico/verificar_boletin.html", {"inf": inf, "iniciales": iniciales})
-
-
-# ---------------------------------------------------------------- notas parciales
-@solo_acudientes
-def parciales(request, estudiante_id):
-    ctx = _hijo(request, estudiante_id, "parciales", exigir_notas=True)
-    matricula = ctx["matricula"]
-    ctx.update(periodos=[], periodo=None, grupos=[])
-    if matricula:
-        ids = NotaParcial.objects.filter(matricula=matricula).values_list("periodo_id", flat=True).distinct()
-        periodos = list(Periodo.objects.filter(pk__in=ids))
-        periodo = next((p for p in periodos if str(p.pk) == request.GET.get("periodo")), None) or (periodos[-1] if periodos else None)
-        ctx.update(periodos=periodos, periodo=periodo)
-        if periodo:
-            por_materia = defaultdict(list)
-            items = NotaParcial.objects.filter(matricula=matricula, periodo=periodo).select_related("materia")
-            for n in items.order_by("materia__nombre", "-fecha", "-id"):
-                por_materia[n.materia].append(n)
-            ctx["grupos"] = [
-                {"materia": m, "items": lista, "promedio": promedio([n.valor for n in lista])}
-                for m, lista in por_materia.items()
-            ]
-    return render(request, "academico/parciales.html", ctx)
 
 
 # ---------------------------------------------------------------- tareas (calendario)

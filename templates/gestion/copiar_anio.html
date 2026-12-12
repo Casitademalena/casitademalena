@@ -2,7 +2,7 @@
 {% block titulo %}Copiar al año siguiente{% endblock %}
 {% block contenido %}
 <nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_boletines' %}">Boletines</a><span>›</span><span>Copiar a otro año</span></nav>
-<header class="cab-modulo mod-boletines"><span class="cab-icono">{% icono "layers" %}</span><div class="cab-texto"><h1>Copiar al año siguiente</h1><p>Cursos, dimensiones de cada curso (con su docente) y logros</p></div></header>
+<header class="cab-modulo mod-boletines"><span class="cab-icono">{% icono "layers" %}</span><div class="cab-texto"><h1>Copiar al año siguiente</h1><p>Cursos, propósitos de cada curso (con su docente) y evidencias de aprendizaje</p></div></header>
 {% if anios|length < 2 %}
 <div class="vacio"><strong>Primero crea el año de destino</strong> en <a href="{% url 'admin:academico_aniolectivo_add' %}">Años lectivos</a> (se crean solos sus 4 periodos).</div>
 {% else %}
@@ -13,8 +13,8 @@
   </div>
   <ul class="ayuda">
     <li>Los cursos se emparejan por nombre (Transición A → Transición A). Si no existe en el año de destino, se crea.</li>
-    <li>Nada se sobrescribe: si un curso del nuevo año ya tiene logros en una dimensión, esa dimensión se deja como está.</li>
-    <li>No se copian estudiantes ni notas. Revisa después los docentes asignados en «Docentes».</li>
+    <li>Nada se sobrescribe: si un curso del nuevo año ya tiene evidencias en un propósito, ese propósito se deja como está.</li>
+    <li>No se copian estudiantes ni calificaciones. Revisa después los docentes asignados en «Docentes».</li>
   </ul>
   <button class="boton rojo" type="submit">Copiar</button>
 </form>

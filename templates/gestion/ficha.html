@@ -17,13 +17,12 @@
   <a class="boton sec" href="{% url 'admin:academico_estudiante_change' estudiante.pk %}">Editar datos y foto</a>{% endif %}
 </div>
 
-<h2>Dimensiones, docentes y valoraciones</h2>
+<h2>Propósitos, docentes y evidencias logradas</h2>
 <div class="tabla-envoltura"><table class="notas">
-  <thead><tr><th>Dimensión</th><th>Docente</th>{% for p in periodos %}<th title="{{ p.nombre }}">P{{ p.numero }}</th>{% endfor %}<th>Promedio</th></tr></thead>
+  <thead><tr><th>Propósito</th><th>Docente</th>{% for p in periodos %}<th title="{{ p.nombre }}">P{{ p.numero }}</th>{% endfor %}</tr></thead>
   <tbody>{% for f in filas %}<tr><td>{{ f.asignacion.materia }}</td><td class="obs">{{ f.asignacion.docente }}</td>
-    {% for c in f.valores %}<td>{% if c %}{{ c.valor|floatformat:"-2" }} <span class="mini">{{ c.letra }}</span>{% else %}–{% endif %}</td>{% endfor %}
-    <td class="valor">{{ f.promedio|floatformat:"-2"|default:"–" }}</td></tr>
-  {% empty %}<tr><td colspan="6">El curso aún no tiene dimensiones asignadas.</td></tr>{% endfor %}</tbody>
+    {% for c in f.celdas %}<td>{% if c %}<span title="{{ c.titulo }}">{{ c.texto }}</span>{% else %}–{% endif %}</td>{% endfor %}</tr>
+  {% empty %}<tr><td colspan="6">El curso aún no tiene propósitos asignados.</td></tr>{% endfor %}</tbody>
 </table></div>
 
 <h2>Asistencia del año</h2>
