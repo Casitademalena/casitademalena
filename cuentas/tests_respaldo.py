@@ -80,7 +80,7 @@ class RespaldoTests(TestCase):
         Pago.objects.create(matricula=filas[1], mes=2)
 
         wb = load_workbook(io.BytesIO(respaldo.generar_excel()))
-        self.assertEqual(wb.sheetnames[:2], ["Estudiantes por año", "Pensiones"])
+        self.assertEqual(wb.sheetnames[:3], ["Estudiantes por año", "Evidencias por estudiante", "Pensiones"])
         self.assertNotIn("Pagos de pensión", wb.sheetnames)
         self.assertNotIn("Recordatorios de pago", wb.sheetnames)
 
@@ -94,6 +94,19 @@ class RespaldoTests(TestCase):
         self.assertIsNone(datos[0]["Dimensión Cognitiva · P2 (logradas)"])
         self.assertEqual(datos[0]["Acudiente principal"], "Juan Pérez")
         self.assertEqual(datos[0]["Grado"], "Jardín")
+
+        # Detalle de cada evidencia: cuál está lograda y cuál en proceso
+        filas_ev = list(wb["Evidencias por estudiante"].iter_rows(values_only=True))
+        ev = [dict(zip(filas_ev[0], f)) for f in filas_ev[1:]]
+        self.assertEqual(len(ev), 4)  # 2 evidencias x 2 años
+        e2025 = [d for d in ev if d["Año"] == "2025"]
+        self.assertEqual([(d["N.º"], d["Evidencia de aprendizaje"]) for d in e2025], [(1, "Evidencia 1"), (2, "Evidencia 2")])
+        self.assertEqual(e2025[0]["Propósito"], "Dimensión Cognitiva")
+        self.assertEqual((e2025[0]["Periodo 1"], e2025[1]["Periodo 1"]), ("Logrado", "En proceso"))
+        self.assertEqual((e2025[0]["Periodo 2"], e2025[1]["Periodo 2"]), ("Logrado", "Logrado"))
+        e2026 = [d for d in ev if d["Año"] == "2026"]
+        self.assertEqual((e2026[0]["Periodo 1"], e2026[1]["Periodo 1"]), ("En proceso", None))
+        self.assertIsNone(e2026[0]["Periodo 2"])
 
         filas_pen = list(wb["Pensiones"].iter_rows(values_only=True))
         pen = [dict(zip(filas_pen[0], f)) for f in filas_pen[1:]]
