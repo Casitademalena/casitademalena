@@ -32,6 +32,19 @@ python manage.py runserver
 Mientras esa variable esté puesta (en esa ventana), todo trabaja sobre `demo.sqlite3`. Cierra la ventana o quita la
 variable para volver a tu base real. `python manage.py cargar_demo --por-curso 25` crea cursos de 25 niños (para pruebas de carga).
 
+## Empezar con datos reales (vaciar la demo)
+
+`python manage.py vaciar_plataforma` muestra cuánto se borraría; con `--confirmar` lo borra. Deja **solo los
+superusuarios propios** (el «admin» de la demo se borra), los **Datos del colegio** (nombre, NIT, DANE, resolución,
+rector(a), logo), los **grados** y los grupos de permisos. Borra todo lo demás: estudiantes, fotos, acudientes,
+docentes, administrativos, años lectivos, periodos, cursos, propósitos, evidencias, calificaciones, boletines,
+asistencia, observador, tareas, prematrículas, pagos, mensajes, documentos, certificados y las sesiones abiertas.
+Si no hay un superusuario propio activo, no borra nada.
+
+En Railway: **primero saca una copia** («copia-diaria» → *Run now*), luego agrega la variable `VACIAR_PLATAFORMA=1`
+al servicio web y vuelve a desplegar. Corre **una sola vez** (queda anotado en la configuración del colegio) y desde
+ese momento `CARGAR_DEMO` y `REINICIAR_BOLETINES` ya no hacen nada. Luego quita las tres variables.
+
 ## Versión 9: módulo de cursos, personas autorizadas y foto en el boletín
 
 - **Cursos** (Panel → Administración, solo rectoría y secretaría): por año, crear un curso, cambiar sus datos, marcar
@@ -234,7 +247,7 @@ todos sus propósitos con el docente que los califica.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 185 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 190 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
@@ -340,4 +353,4 @@ cada persona crea una nueva con «Olvidé mi contraseña» (el superusuario, con
   y `DETRAS_DE_PROXY=1` si el servidor está detrás de Nginx o Cloudflare. **No** definas `DJANGO_DEBUG`.
 - PostgreSQL, gunicorn + Nginx con HTTPS (las copias de seguridad diarias ya están: ver arriba).
 - Recomendado: verificación en dos pasos para administrativos.
-- No cargar la demo en producción y borrar las cuentas de demo.
+- No cargar la demo en producción y borrar las cuentas de demo (`VACIAR_PLATAFORMA=1`, ver «Empezar con datos reales»).
