@@ -353,3 +353,40 @@ class MensajesLeidosTest(TestCase):
         self.client.get(reverse("mensajes_hilo", args=[h.pk]))
         self.assertNotIn(h.pk, set(servicio.con_no_leidos(Hilo.objects.filter(remitente=h.remitente), h.remitente)
                                    .filter(nuevo=True).values_list("pk", flat=True)))
+
+
+class ReiniciarBoletinesTest(TestCase):
+    """Borra todas las notas y boletines de prueba y deja calificaciones de demo por evidencias para los niños que están."""
+
+    def test_borra_lo_anterior_y_carga_evidencias(self):
+        import os
+        from unittest import mock
+        from .models import CalificacionLogro, Logro, Nota, NotaParcial
+        call_command("cargar_demo", por_curso=3, verbosity=0, stdout=BytesIO_texto())
+        tr = Curso.objects.get(anio__activo=True, nombre="Transición A")
+        cog = tr.asignaciones.first().materia
+        p1 = Periodo.objects.get(anio__activo=True, numero=1)
+        m = Matricula.objects.filter(curso=tr).first()
+        lg = Logro.objects.create(curso=tr, materia=cog, texto="Viejo", porcentaje=100)
+        CalificacionLogro.objects.create(matricula=m, logro=lg, periodo=p1, valor=90)
+        Nota.objects.create(matricula=m, materia=cog, periodo=p1, valor=90)
+        NotaParcial.objects.create(matricula=m, materia=cog, periodo=p1, valor=80)
+        ninos = Matricula.objects.count()
+        with self.assertRaises(Exception):
+            call_command("reiniciar_boletines", stdout=BytesIO_texto())  # sin --confirmar no borra
+        self.assertTrue(Nota.objects.exists())
+        with mock.patch.dict(os.environ, {"REINICIAR_BOLETINES": "1"}):
+            call_command("preparar_servidor", stdout=BytesIO_texto())
+        self.assertFalse(Nota.objects.exists() or Logro.objects.exists() or NotaParcial.objects.exists()
+                         or CalificacionLogro.objects.exists())
+        self.assertEqual(Matricula.objects.count(), ninos)  # los niños siguen
+        self.assertTrue(EvidenciaAprendizaje.objects.filter(curso=tr).exists())
+        self.assertTrue(CalificacionEvidencia.objects.filter(matricula=m, periodo=p1).exists())
+        self.assertEqual(InformePeriodo.objects.get(matricula=m, periodo=p1).estado, "APROBADO")
+        # Un segundo arranque ya no borra lo que los docentes califiquen después
+        n = CalificacionEvidencia.objects.count()
+        CalificacionEvidencia.objects.filter(matricula=m, periodo=p1).update(valor="EN_PROCESO")
+        with mock.patch.dict(os.environ, {"REINICIAR_BOLETINES": "1"}):
+            call_command("preparar_servidor", stdout=BytesIO_texto())
+        self.assertEqual(CalificacionEvidencia.objects.count(), n)
+        self.assertFalse(CalificacionEvidencia.objects.filter(matricula=m, periodo=p1, valor="LOGRADO").exists())

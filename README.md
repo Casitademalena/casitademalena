@@ -53,6 +53,12 @@ Qué pasa con los datos al actualizar (`python manage.py migrate` solo **agrega*
   en ninguna pantalla.
 - Antes de publicar, saca una copia (Railway → «copia-diaria» → *Run now*).
 
+**Empezar de cero con datos de prueba nuevos** (borra todas las notas y boletines, también los del formato anterior y
+las notas parciales, y carga calificaciones de demostración por evidencias para los niños que ya están):
+`python manage.py reiniciar_boletines --confirmar`. En Railway: agrega la variable `REINICIAR_BOLETINES=1` y vuelve a
+desplegar; corre una sola vez (solo mientras queden datos del formato anterior), luego quita la variable.
+No toca estudiantes, acudientes, docentes, cursos, propósitos, asistencia, pagos, mensajes ni certificados.
+
 ## Actualizar a la versión 7 (desde la v4, v3, v2 o v1)
 
 Reemplaza la carpeta del proyecto **conservando tu archivo `db.sqlite3`** y ejecuta:
@@ -212,7 +218,7 @@ todos sus propósitos con el docente que los califica.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 171 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 172 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
