@@ -317,6 +317,11 @@ class ConfiguracionColegio(models.Model):
         null=True, blank=True, editable=False,
         help_text="Cuándo se reiniciaron las notas y boletines de prueba (reiniciar_boletines). Evita repetirlo.",
     )
+    plataforma_vaciada = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Cuándo se borraron los datos de prueba para empezar con datos reales (vaciar_plataforma). "
+                  "Evita repetirlo y que la demo se vuelva a cargar.",
+    )
 
     class Meta:
         verbose_name = "configuración del colegio"

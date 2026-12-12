@@ -3,14 +3,15 @@ import os
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 
 
 class Command(BaseCommand):
     help = (
         "Crea el primer superusuario (DJANGO_SUPERUSER_USERNAME/PASSWORD/EMAIL) si no existe "
         "y, con CARGAR_DEMO=1, carga la demo si aún no está. Nunca cambia lo que ya existe, salvo con "
-        "REINICIAR_BOLETINES=1 (borra notas y boletines de prueba una sola vez; ver reiniciar_boletines)."
+        "REINICIAR_BOLETINES=1 (borra notas y boletines de prueba una sola vez; ver reiniciar_boletines) y "
+        "VACIAR_PLATAFORMA=1 (borra todos los datos de prueba y deja solo el superusuario, una sola vez)."
     )
 
     def handle(self, *args, **options):
@@ -26,8 +27,22 @@ class Command(BaseCommand):
                              email=os.environ.get("DJANGO_SUPERUSER_EMAIL", ""))
                 self.stdout.write(f"Superusuario «{nombre}» creado.")
 
+        from .vaciar_plataforma import ya_vaciada
+        if os.environ.get("VACIAR_PLATAFORMA") == "1":
+            # Una sola vez: queda anotado en la configuración del colegio. Si falla (p. ej. sin superusuario propio),
+            # no borra nada y la plataforma arranca igual.
+            if ya_vaciada():
+                self.stdout.write("VACIAR_PLATAFORMA: ya se había hecho; no se borra nada. Puedes quitar la variable.")
+            else:
+                try:
+                    call_command("vaciar_plataforma", confirmar=True, stdout=self.stdout)
+                except CommandError as e:
+                    self.stderr.write(f"VACIAR_PLATAFORMA: {e}")
+
         if os.environ.get("CARGAR_DEMO") == "1":
-            if Usuario.objects.filter(username="padre1").exists():
+            if ya_vaciada():
+                self.stdout.write("CARGAR_DEMO: la plataforma ya tiene datos reales; la demo no se carga. Quita la variable.")
+            elif Usuario.objects.filter(username="padre1").exists():
                 self.stdout.write("La demo ya está cargada; no se vuelve a cargar.")
             else:
                 call_command("cargar_demo")
@@ -42,7 +57,9 @@ class Command(BaseCommand):
         if os.environ.get("REINICIAR_BOLETINES") == "1":
             # Una sola vez: queda anotado en la configuración del colegio y no se repite aunque la variable siga puesta.
             from academico.management.commands.reiniciar_boletines import ya_reiniciado
-            if not ya_reiniciado():
+            if ya_vaciada():
+                self.stdout.write("REINICIAR_BOLETINES: la plataforma ya tiene datos reales; no se toca. Quita la variable.")
+            elif not ya_reiniciado():
                 call_command("reiniciar_boletines", confirmar=True)
             else:
                 self.stdout.write("REINICIAR_BOLETINES: ya se había hecho; no se borra nada. Puedes quitar la variable.")
