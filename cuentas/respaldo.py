@@ -214,10 +214,10 @@ def _hoja_estudiantes(hoja, fuente, fondo):
 
     encabezados = [
         "Año", "Grado", "Curso", "Estado de la matrícula", "Apellidos", "Nombres", "Tipo de documento", "Documento",
-        "Fecha de nacimiento", "Acudiente principal", "Parentesco", "Cédula del acudiente", "Teléfono del acudiente",
+        "Fecha de nacimiento", "Nacionalidad", "Acudiente principal", "Parentesco", "Cédula del acudiente", "Teléfono del acudiente",
         "Correo del acudiente", "Otros acudientes",
     ]
-    anchos = [7, 12, 16, 12, 20, 20, 14, 13, 12, 28, 10, 13, 14, 28, 34]
+    anchos = [7, 12, 16, 12, 20, 20, 14, 13, 12, 12, 28, 10, 13, 14, 28, 34]
     for prop in propositos:
         encabezados += [f"{prop.nombre} · P{p} (logradas)" for p in numeros]
     _encabezados(hoja, encabezados, fuente, fondo, anchos)
@@ -231,7 +231,7 @@ def _hoja_estudiantes(hoja, fuente, fondo):
         fila = [
             m.curso.anio.nombre, m.curso.grado.nombre if m.curso.grado else "", m.curso.nombre,
             m.get_estado_display(), e.apellidos, e.nombres, e.get_tipo_documento_display(), e.documento,
-            e.fecha_nacimiento,
+            e.fecha_nacimiento, e.nacionalidad,
             (v.acudiente.get_full_name() or v.acudiente.username) if v else "", v.get_parentesco_display() if v else "",
             v.acudiente.documento if v else "", v.acudiente.telefono if v else "", v.acudiente.email if v else "",
             otros,

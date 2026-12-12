@@ -23,6 +23,11 @@ class Usuario(AbstractUser):
         help_text="Número de cédula (sin puntos). Es con lo que la persona ingresa a la plataforma.",
     )
     telefono = models.CharField("teléfono", max_length=20, blank=True)
+    direccion = models.CharField("dirección de residencia", max_length=200, blank=True)
+    emergencia_nombre = models.CharField("contacto de emergencia", max_length=120, blank=True,
+                                         help_text="Nombre de a quién llamar si no se logra hablar con el acudiente.")
+    emergencia_parentesco = models.CharField("parentesco del contacto de emergencia", max_length=40, blank=True)
+    emergencia_telefono = models.CharField("teléfono del contacto de emergencia", max_length=20, blank=True)
     cargo = models.CharField(
         max_length=60, blank=True, help_text="Sale debajo de la firma. Ej: Rectora, Directora de grupo, Coordinadora."
     )
@@ -122,3 +127,21 @@ class BloqueoRobot(models.Model):
 
     def __str__(self):
         return f"{self.ip} · {self.motivo}"
+
+
+class PersonaAutorizada(models.Model):
+    """Persona que el acudiente autoriza para recoger a sus niños en el colegio. La ven los docentes del curso."""
+
+    acudiente = models.ForeignKey(Usuario, on_delete=models.CASCADE, related_name="autorizados")
+    nombre = models.CharField("nombre completo", max_length=120)
+    documento = models.CharField(max_length=20, blank=True)
+    parentesco = models.CharField(max_length=40, blank=True, help_text="Ej: Abuela, tío, vecina, transporte escolar.")
+    telefono = models.CharField("teléfono", max_length=20, blank=True)
+
+    class Meta:
+        verbose_name = "persona autorizada para recoger"
+        verbose_name_plural = "personas autorizadas para recoger"
+        ordering = ["acudiente", "nombre"]
+
+    def __str__(self):
+        return self.nombre

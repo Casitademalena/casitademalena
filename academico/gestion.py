@@ -23,7 +23,7 @@ from .acceso import (
     matriculas_de, ve_todo_el_curso,
 )
 from .models import (
-    AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
+    AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
     InformePeriodo, Materia, Matricula, Observacion, Periodo, Tarea, Vinculo,
 )
 from .modulos import MODULOS
@@ -49,7 +49,7 @@ def _periodo_elegido(request, anio):
     return periodo, periodos
 
 
-def selector_cursos(request, clave, destino, titulo=None, descripcion=None, extra=None):
+def selector_cursos(request, clave, destino, titulo=None, descripcion=None, extra=None, acciones=None):
     """Primer nivel de cualquier módulo: elige el año y luego el curso."""
     anio, anios = anio_elegido(request)
     cursos = list(cursos_de(request.user, anio)) if anio else []
@@ -63,7 +63,7 @@ def selector_cursos(request, clave, destino, titulo=None, descripcion=None, extr
     return render(request, "gestion/cursos.html", {
         "modulo": MODULOS[clave], "titulo": titulo or MODULOS[clave].titulo,
         "descripcion": descripcion or MODULOS[clave].descripcion,
-        "anio": anio, "anios": anios, "cursos": cursos,
+        "anio": anio, "anios": anios, "cursos": cursos, "acciones": acciones(anio) if acciones and anio else [],
     })
 
 
@@ -294,7 +294,7 @@ def evidencias(request, curso_id):
 
         if accion == "nuevo_proposito":
             existente = next((m for m in Materia.objects.all() if str(m.pk) == request.POST.get("existente")), None)
-            nombre = request.POST.get("nombre", "").strip()[:80]
+            nombre = request.POST.get("nombre", "").strip()[:255]
             lineas = _lineas(request.POST.get("evidencias_nuevas"))
             docente = next((d for d in docentes if str(d.pk) == request.POST.get("docente")), None)
             if not (existente or nombre):
@@ -360,41 +360,6 @@ def evidencias(request, curso_id):
         "docentes": docentes, "origenes": origenes, "hay": bool(todas), "periodo_q": request.GET.get("periodo", ""),
         "catalogo": [m for m in Materia.objects.all() if m.pk not in ids],
     })
-
-
-@solo_admin
-def copiar_anio(request):
-    """Copia cursos, propósitos (con su docente) y evidencias de aprendizaje de un año a otro. Nunca sobrescribe."""
-    anios = list(AnioLectivo.objects.all())
-    origen = next((a for a in anios if str(a.pk) == (request.POST.get("origen") or request.GET.get("origen"))), None)
-    if not origen:
-        origen = next((a for a in anios if a.activo), anios[0] if anios else None)
-    if request.method == "POST" and origen:
-        destino = next((a for a in anios if str(a.pk) == request.POST.get("destino")), None)
-        if not destino or destino == origen:
-            messages.error(request, "Elige un año de destino distinto al de origen.")
-            return redirect(f"{reverse('g_copiar_anio')}?origen={origen.pk}")
-        resumen = {"cursos": 0, "propositos": 0, "evidencias": 0}
-        with transaction.atomic():
-            for c in Curso.objects.filter(anio=origen):
-                nuevo, creado = Curso.objects.get_or_create(
-                    anio=destino, nombre=c.nombre, defaults={"grado": c.grado, "jornada": c.jornada, "sede": c.sede, "director": c.director})
-                resumen["cursos"] += creado
-                for a in AsignacionDocente.objects.filter(curso=c):
-                    _, creada = AsignacionDocente.objects.get_or_create(curso=nuevo, materia=a.materia, defaults={"docente": a.docente})
-                    resumen["propositos"] += creada
-                for materia_id in EvidenciaAprendizaje.objects.filter(curso=c).values_list("materia_id", flat=True).distinct():
-                    if EvidenciaAprendizaje.objects.filter(curso=nuevo, materia_id=materia_id).exists():
-                        continue  # ya tiene evidencias propias: no se tocan
-                    for ev in EvidenciaAprendizaje.objects.filter(curso=c, materia_id=materia_id):
-                        ev.copiar_a(nuevo)
-                        resumen["evidencias"] += 1
-            if not Periodo.objects.filter(anio=destino).exists():
-                crear_periodos(destino)
-        messages.success(request, f"Copiado a {destino}: {resumen['cursos']} curso(s) nuevos, {resumen['propositos']} propósito(s) "
-                                  f"asignados y {resumen['evidencias']} evidencia(s) de aprendizaje. Revisa los docentes asignados para el nuevo año.")
-        return redirect(f"{reverse('g_boletines')}?anio={destino.pk}")
-    return render(request, "gestion/copiar_anio.html", {"modulo": MODULOS["boletines"], "anios": anios, "origen": origen})
 
 
 NOMBRES_PERIODO = ["Primer periodo", "Segundo periodo", "Tercer periodo", "Cuarto periodo"]

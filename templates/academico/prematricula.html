@@ -13,7 +13,9 @@
 </div>
 {% endif %}
 
-{% if not es_principal %}
+{% if ultimo_grado and not existente %}
+  <div class="vacio"><strong>{{ estudiante.nombres }} está en {{ matricula.curso.grado }}, el último grado del colegio.</strong><br>Por eso no hay prematrícula para el próximo año. ¡Gracias por acompañarnos en esta etapa!</div>
+{% elif not es_principal %}
   <div class="vacio">Solo el <strong>acudiente principal</strong> puede hacer la prematrícula. Si crees que es un error, comunícate con la secretaría.</div>
 {% elif not anio and not existente %}
   <div class="vacio"><strong>La prematrícula aún no está abierta.</strong><br>Cuando el colegio la abra, aquí podrás confirmar la continuidad de {{ estudiante.nombres }} para el próximo año.</div>

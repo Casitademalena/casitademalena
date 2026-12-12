@@ -11,7 +11,7 @@
 <div class="vacio"><strong>No hay años lectivos creados.</strong><br>La secretaría debe crear el año y sus cursos.</div>
 {% else %}
 <h2>Cursos {{ anio.nombre }}</h2>
-{% if modulo.clave == "boletines" and user.es_administrativo %}<div class="barra-acciones"><a class="boton sec" href="{% url 'g_copiar_anio' %}?origen={{ anio.pk }}">Copiar cursos, propósitos y evidencias a otro año</a></div>{% endif %}
+{% if acciones %}<div class="barra-acciones">{% for a in acciones %}<a class="boton {{ a.clase }}" href="{{ a.url }}">{{ a.texto }}</a>{% endfor %}</div>{% endif %}
 <div class="tarjetas mod-{{ modulo.clave }}">
   {% for c in cursos %}
   <a class="tarjeta" href="{{ c.url }}">
@@ -21,7 +21,7 @@
     {% if c.extra %}<div class="extra">{{ c.extra }}</div>{% endif %}
   </a>
   {% empty %}
-  <div class="vacio" style="grid-column:1/-1"><strong>No tienes cursos en {{ anio.nombre }}.</strong><br>Pide a la secretaría que te asigne tus cursos y propósitos.</div>
+  <div class="vacio" style="grid-column:1/-1"><strong>{% if acciones %}Aún no hay cursos en {{ anio.nombre }}.</strong><br>Crea el primero con «Nuevo curso».{% else %}No tienes cursos en {{ anio.nombre }}.</strong><br>Pide a la secretaría que te asigne tus cursos y propósitos.{% endif %}</div>
   {% endfor %}
 </div>
 {% endif %}

@@ -1,0 +1,67 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}{% if nuevo %}Nuevo curso{% else %}{{ curso.nombre }}{% endif %} · {{ anio }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_cursos' %}?anio={{ anio.pk }}">Cursos {{ anio }}</a><span>›</span><span>{% if nuevo %}Nuevo curso{% else %}{{ curso.nombre }}{% endif %}</span></nav>
+<header class="cab-modulo mod-cursos">
+  <span class="cab-icono">{% icono "layers" %}</span>
+  <div class="cab-texto"><h1>{% if nuevo %}Nuevo curso · {{ anio }}{% else %}{{ curso.nombre }} · {{ anio }}{% endif %}</h1>
+    <p>{% if nuevo %}Escribe los datos del curso y marca sus propósitos. Después agregas a los niños.{% else %}{{ activos }} niño{{ activos|pluralize }} · Director(a): {{ curso.director|default:"por asignar" }}{% endif %}</p></div>
+</header>
+
+<form method="post" class="bloque" style="padding:1.1rem">{% csrf_token %}
+  <h2 style="margin-top:0">Datos del curso</h2>
+  {% if form.non_field_errors %}<div class="aviso errores">{{ form.non_field_errors }}</div>{% endif %}
+  <div class="filtros" style="background:#fff;border:0;padding:0">
+    {% for f in form %}{% if f.name != "propositos" and f.name != "docente_propositos" %}
+    <div class="campo"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>
+    {% endif %}{% endfor %}
+  </div>
+  <h2>Propósitos</h2>
+  <p class="ayuda" style="margin-top:0">Marca todos los que se evalúan en este curso.{% if not nuevo %} Sus evidencias de aprendizaje están en
+    <a href="{% url 'g_evidencias' curso.pk %}">Propósitos y evidencias</a> ({{ evidencias_n }} evidencia{{ evidencias_n|pluralize }}).{% endif %}
+    Para crear un propósito nuevo con sus evidencias usa <a href="{% url 'admin:academico_materia_add' %}">Propósitos → Añadir</a>.</p>
+  <div class="casillas">{% for c in form.propositos %}<label class="opcion">{{ c.tag }}<span>{{ c.choice_label }}</span></label>{% empty %}<p class="ayuda">Aún no hay propósitos creados.</p>{% endfor %}</div>
+  {{ form.propositos.errors }}
+  <div class="campo" style="max-width:28rem"><label for="{{ form.docente_propositos.id_for_label }}">{{ form.docente_propositos.label }}</label>{{ form.docente_propositos }}
+    <small class="ayuda">{{ form.docente_propositos.help_text }}</small>{{ form.docente_propositos.errors }}</div>
+  <button class="boton rojo" type="submit">{% if nuevo %}Crear curso{% else %}Guardar curso{% endif %}</button>
+</form>
+
+{% if not nuevo %}
+<h2 id="ninos">Niños del curso ({{ activos }})</h2>
+<div class="lista">
+  {% for m in matriculas %}
+  <div class="fila-est">
+    {% include "partials/avatar.html" with e=m.estudiante size="sm" %}
+    <div class="nombre">{{ m.estudiante.apellidos }} {{ m.estudiante.nombres }}{% if m.estado != "ACTIVA" %} <span class="mini">· {{ m.get_estado_display }}</span>{% endif %}</div>
+    {% if m.estado != "RETIRADA" %}
+    <form method="post" style="margin:0">{% csrf_token %}<input type="hidden" name="accion" value="quitar"><input type="hidden" name="matricula" value="{{ m.pk }}">
+      <button class="boton sec" type="submit">Quitar</button></form>
+    {% endif %}
+  </div>
+  {% empty %}<div class="fila-est">Este curso aún no tiene niños.</div>{% endfor %}
+</div>
+<p class="ayuda">Si el niño ya tiene calificaciones, asistencia o pagos en este curso, al quitarlo queda como «Retirado» y se conserva su historial.</p>
+
+<form method="post" class="bloque" style="padding:1.1rem;margin-top:1.2rem">{% csrf_token %}<input type="hidden" name="accion" value="agregar">
+  <h3 style="margin-top:0">Agregar niños</h3>
+  {% if disponibles %}
+  <p class="ayuda" style="margin-top:0">Salen los niños activos que todavía no están en ningún curso de {{ anio }}.</p>
+  <input type="search" placeholder="Buscar por nombre o documento…" oninput="filtrarNinos(this.value)" style="max-width:24rem">
+  <div class="casillas" id="disponibles">{% for e in disponibles %}<label class="opcion" data-buscar="{{ e.apellidos|lower }} {{ e.nombres|lower }} {{ e.documento }}"><input type="checkbox" name="estudiantes" value="{{ e.pk }}"><span>{{ e.apellidos }} {{ e.nombres }} <small class="ayuda">· {{ e.documento }}</small></span></label>{% endfor %}</div>
+  <button class="boton rojo" type="submit">Agregar al curso</button>
+  {% else %}
+  <p class="ayuda" style="margin-top:0">Todos los niños activos ya tienen curso en {{ anio }}.</p>
+  {% endif %}
+  <p class="ayuda" style="margin-bottom:0">¿El niño es nuevo? Primero créalo en <a href="{% url 'admin:academico_estudiante_add' %}">Estudiantes → Añadir</a>.</p>
+</form>
+<script>
+function filtrarNinos(texto) {
+  texto = texto.trim().toLowerCase();
+  document.querySelectorAll("#disponibles .opcion").forEach(function (el) {
+    el.style.display = !texto || el.dataset.buscar.indexOf(texto) !== -1 ? "" : "none";
+  });
+}
+</script>
+{% endif %}
+{% endblock %}

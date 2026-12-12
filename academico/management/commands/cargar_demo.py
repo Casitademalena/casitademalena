@@ -18,7 +18,7 @@ from academico.models import (
 )
 from certificados.models import Certificado
 from certificados.views import _detalle, redactar
-from cuentas.models import Usuario
+from cuentas.models import PersonaAutorizada, Usuario
 from documentos.models import Documento
 from mensajes.models import Envio, Hilo, MensajeHilo
 from mensajes.servicio import marcar_leido
@@ -365,6 +365,22 @@ class Command(BaseCommand):
         vinculos = [(papa1, "1001", "PADRE"), (papa1, "1002", "PADRE"), (mama2, "1003", "MADRE"), (mama4, "1006", "MADRE"), (papa5, "1007", "PADRE")]
         for acu, doc, par in vinculos:
             Vinculo.objects.get_or_create(acudiente=acu, estudiante=estudiantes[doc][0], defaults=dict(parentesco=par, es_principal=True, verificado_por=secre))
+        # Dirección, contacto de emergencia y personas autorizadas para recoger (los ven los docentes del curso).
+        familia = {
+            papa1: ("Calle 30 # 25-14, Cañaveral, Floridablanca", ("Rosa Gómez", "Abuela", "310 555 0101"),
+                    [("Rosa Gómez", "Abuela", "63111222", "310 555 0101"), ("Transportes Los Pinitos", "Ruta escolar", "", "607 634 0000")]),
+            mama2: ("Carrera 9 # 4-50, Lagos II, Floridablanca", ("Camilo Díaz", "Tío", "315 555 0202"),
+                    [("Camilo Díaz", "Tío", "91222333", "315 555 0202")]),
+            mama4: ("Calle 200 # 13-09, Floridablanca", ("Mario Arias", "Abuelo", "300 555 0404"), []),
+            papa5: ("Avenida Los Búcaros # 3-120, Bucaramanga", ("Lucía Mora", "Madre", "317 555 0505"),
+                    [("Lucía Mora", "Madre", "63555666", "317 555 0505"), ("Gloria Peña", "Vecina", "63777888", "301 555 0606")]),
+        }
+        for acu, (direccion, (en, ep, et), autorizados) in familia.items():
+            Usuario.objects.filter(pk=acu.pk).update(direccion=direccion, emergencia_nombre=en, emergencia_parentesco=ep, emergencia_telefono=et)
+            for nombre, parentesco, documento, telefono in autorizados:
+                PersonaAutorizada.objects.get_or_create(acudiente=acu, nombre=nombre, defaults=dict(
+                    parentesco=parentesco, documento=documento, telefono=telefono))
+        Estudiante.objects.filter(documento="1007").update(nacionalidad="Venezolana")
         Prematricula.objects.get_or_create(
             estudiante=estudiantes["1002"][0], anio=siguiente,
             defaults=dict(decision="CONTINUA", grado=grados["Transición"], solicitada_por=papa1, comentarios="Continuamos con mucho gusto."),

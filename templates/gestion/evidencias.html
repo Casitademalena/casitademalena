@@ -45,7 +45,7 @@
   {% if puede_editar %}<div class="barra-fija"><button class="boton rojo" type="submit">Guardar evidencias</button><span class="ayuda">Una evidencia que ya tiene calificaciones no se puede eliminar.</span></div>{% endif %}
 </form>
 {% else %}
-<div class="vacio"><strong>Este curso aún no tiene propósitos.</strong>{% if puede_editar %}<br>Agrégalos abajo, uno por uno con sus evidencias, o marca varios a la vez al editar el curso en «Cursos y periodos».{% endif %}</div>
+<div class="vacio"><strong>Este curso aún no tiene propósitos.</strong>{% if puede_editar %}<br>Agrégalos abajo, uno por uno con sus evidencias, o marca varios a la vez en el módulo «Cursos».{% endif %}</div>
 {% endif %}
 
 {% if puede_editar %}
@@ -53,7 +53,7 @@
   <h3 style="margin-top:0">Nuevo propósito con sus evidencias</h3>
   <div class="filtros" style="background:#fff;border:0;padding:0">
     {% if catalogo %}<div class="campo"><label for="existente">Propósito que ya existe</label><select name="existente" id="existente"><option value="">— escribir uno nuevo —</option>{% for m in catalogo %}<option value="{{ m.pk }}">{{ m }}</option>{% endfor %}</select></div>{% endif %}
-    <div class="campo"><label for="nombre">{% if catalogo %}o nombre del propósito nuevo{% else %}Nombre del propósito{% endif %}</label><input type="text" name="nombre" id="nombre" maxlength="80" placeholder="Ej: Las niñas y los niños construyen su identidad…"></div>
+    <div class="campo"><label for="nombre">{% if catalogo %}o nombre del propósito nuevo{% else %}Nombre del propósito{% endif %}</label><input type="text" name="nombre" id="nombre" maxlength="255" placeholder="Ej: Las niñas y los niños construyen su identidad…"></div>
     <div class="campo"><label for="docente">Docente que lo califica</label><select name="docente" id="docente"><option value="">— elegir —</option>{% for d in docentes %}<option value="{{ d.pk }}" {% if d == curso.director %}selected{% endif %}>{{ d.get_full_name|default:d.username }}</option>{% endfor %}</select></div>
   </div>
   <div class="campo"><label for="evidencias_nuevas">Evidencias de aprendizaje (una por línea, todas las que necesites)</label>

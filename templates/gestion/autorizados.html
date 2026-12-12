@@ -1,0 +1,41 @@
+{% extends "base.html" %}{% load portal %}
+{% block titulo %}Personas autorizadas · {{ curso.nombre }}{% endblock %}
+{% block contenido %}
+<nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_autorizados' %}?anio={{ curso.anio_id }}">Personas autorizadas {{ curso.anio }}</a><span>›</span><span>{{ curso.nombre }}</span></nav>
+<header class="cab-modulo mod-autorizados">
+  <span class="cab-icono">{% icono "shield" %}</span>
+  <div class="cab-texto"><h1>Personas autorizadas · {{ curso.nombre }}</h1><p>Solo pueden recoger al niño sus acudientes y las personas que ellos autorizaron. Ante cualquier duda, llama al acudiente principal.</p></div>
+</header>
+<input type="search" placeholder="Buscar niño…" oninput="filtrar(this.value)" style="max-width:24rem;margin-bottom:1rem">
+{% for f in filas %}
+<section class="bloque autorizados" data-buscar="{{ f.matricula.estudiante.apellidos|lower }} {{ f.matricula.estudiante.nombres|lower }}">
+  <div class="bloque-cab" style="display:flex;align-items:center;justify-content:flex-start;gap:.7rem">
+    {% include "partials/avatar.html" with e=f.matricula.estudiante size="sm" %}
+    <h3 style="margin:0">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}</h3>
+  </div>
+  <div class="bloque-cuerpo">
+    {% for v in f.vinculos %}
+    <p style="margin:.2rem 0"><strong>{{ v.acudiente.get_full_name|default:v.acudiente.username }}</strong> · {{ v.get_parentesco_display }}{% if v.es_principal %} (principal){% endif %}
+      {% if v.acudiente.telefono %} · <a href="tel:{{ v.acudiente.telefono }}">{{ v.acudiente.telefono }}</a>{% endif %}</p>
+    {% if v.acudiente.emergencia_nombre %}<p class="ayuda" style="margin:0 0 .3rem 1rem">Emergencia: {{ v.acudiente.emergencia_nombre }}{% if v.acudiente.emergencia_parentesco %} ({{ v.acudiente.emergencia_parentesco }}){% endif %}{% if v.acudiente.emergencia_telefono %} · <a href="tel:{{ v.acudiente.emergencia_telefono }}">{{ v.acudiente.emergencia_telefono }}</a>{% endif %}</p>{% endif %}
+    {% empty %}<p class="ayuda" style="margin:0">Sin acudientes registrados: pregunta en secretaría.</p>{% endfor %}
+    <h4 style="margin:.7rem 0 .3rem">Autorizados para recogerlo</h4>
+    {% if f.autorizados %}
+    <ul style="margin:0;padding-left:1.2rem">{% for p in f.autorizados %}
+      <li>{{ p.nombre }}{% if p.parentesco %} · {{ p.parentesco }}{% endif %}{% if p.documento %} · Doc. {{ p.documento }}{% endif %}{% if p.telefono %} · <a href="tel:{{ p.telefono }}">{{ p.telefono }}</a>{% endif %}</li>
+    {% endfor %}</ul>
+    {% else %}<p class="ayuda" style="margin:0">Nadie más fuera de sus acudientes.</p>{% endif %}
+  </div>
+</section>
+{% empty %}
+<div class="vacio">Este curso no tiene niños matriculados.</div>
+{% endfor %}
+<script>
+function filtrar(texto) {
+  texto = texto.trim().toLowerCase();
+  document.querySelectorAll(".autorizados").forEach(function (el) {
+    el.style.display = !texto || el.dataset.buscar.indexOf(texto) !== -1 ? "" : "none";
+  });
+}
+</script>
+{% endblock %}
