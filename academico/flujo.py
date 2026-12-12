@@ -9,7 +9,7 @@ from django.core.mail import EmailMessage
 from django.utils import timezone
 
 from .acceso import es_admin
-from .models import AsignacionDocente, InformePeriodo, Nota, Vinculo
+from .models import AsignacionDocente, CalificacionEvidencia, EvidenciaAprendizaje, InformePeriodo, Nota, Vinculo
 
 E = InformePeriodo.Estado
 
@@ -30,11 +30,29 @@ def editable_por(user, informe):
 
 
 def faltantes(informe):
-    """Dimensiones del curso que aún no tienen valoración en el periodo."""
+    """
+    Lo que falta calificar para poder enviar el boletín: los propósitos (con docente) que tienen evidencias de
+    aprendizaje sin calificar en el periodo. En un boletín del formato anterior, las dimensiones sin valoración.
+    """
+    from .boletin import es_formato_anterior
+
     curso = informe.matricula.curso
-    asignadas = set(AsignacionDocente.objects.filter(curso=curso).values_list("materia__nombre", flat=True))
-    hechas = set(Nota.objects.filter(matricula=informe.matricula, periodo=informe.periodo).values_list("materia__nombre", flat=True))
-    return sorted(asignadas - hechas)
+    asignadas = AsignacionDocente.objects.filter(curso=curso).values_list("materia_id", flat=True)
+    if es_formato_anterior(informe.matricula, informe.periodo):
+        nombres = set(AsignacionDocente.objects.filter(curso=curso).values_list("materia__nombre", flat=True))
+        hechas = set(Nota.objects.filter(matricula=informe.matricula, periodo=informe.periodo).values_list("materia__nombre", flat=True))
+        return sorted(nombres - hechas)
+    evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso, materia_id__in=asignadas).select_related("materia")
+                      .order_by("materia__orden", "materia__nombre"))
+    if not evidencias:
+        return ["el curso aún no tiene evidencias de aprendizaje"]
+    hechas = set(CalificacionEvidencia.objects.filter(matricula=informe.matricula, periodo=informe.periodo)
+                 .values_list("evidencia_id", flat=True))
+    pendientes = {}
+    for ev in evidencias:
+        if ev.pk not in hechas:
+            pendientes[ev.materia.nombre] = pendientes.get(ev.materia.nombre, 0) + 1
+    return [f"{nombre} ({n} evidencia{'s' if n > 1 else ''})" for nombre, n in pendientes.items()]
 
 
 def _cambiar(informe, desde, **cambios):

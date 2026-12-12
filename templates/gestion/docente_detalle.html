@@ -4,7 +4,7 @@
 <nav class="migas"><a href="{% url 'panel' %}">← Panel</a><span>›</span><a href="{% url 'g_docentes' %}?anio={{ anio.pk }}">Docentes</a><span>›</span><span>{{ docente }}</span></nav>
 <header class="cab-modulo mod-docentes">
   <span class="cab-icono">{% icono "users" %}</span>
-  <div class="cab-texto"><h1>{{ docente.get_full_name|default:docente.username }}</h1><p>Marca las dimensiones que dicta en cada curso de {{ anio.nombre }}</p></div>
+  <div class="cab-texto"><h1>{{ docente.get_full_name|default:docente.username }}</h1><p>Marca los propósitos que califica en cada curso de {{ anio.nombre }}</p></div>
 </header>
 {% include "partials/anios.html" %}
 {% if not filas %}<div class="vacio">No hay cursos creados en este año.</div>{% else %}
@@ -19,7 +19,7 @@
     </div>
   </section>
   {% endfor %}
-  <p class="ayuda">Cada dimensión tiene un solo docente por curso. Si marcas una que hoy dicta otra persona, pasa a {{ docente.first_name|default:docente.username }}.</p>
+  <p class="ayuda">Cada propósito tiene un solo docente por curso. Si marcas uno que hoy califica otra persona, pasa a {{ docente.first_name|default:docente.username }}.</p>
   <div class="barra-fija"><button class="boton rojo" type="submit">Guardar asignaciones</button></div>
 </form>
 {% endif %}

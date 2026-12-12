@@ -32,6 +32,27 @@ python manage.py runserver
 Mientras esa variable esté puesta (en esa ventana), todo trabaja sobre `demo.sqlite3`. Cierra la ventana o quita la
 variable para volver a tu base real. `python manage.py cargar_demo --por-curso 25` crea cursos de 25 niños (para pruebas de carga).
 
+## Versión 8: propósitos y evidencias de aprendizaje (Decreto 1411 de 2022)
+
+- Los boletines ya no se organizan por **dimensiones y logros** sino por **propósitos** con sus **evidencias de aprendizaje**.
+  Cada evidencia se califica **Logrado** o **En proceso** (sin notas numéricas). El propósito no se califica.
+- La **rectoría o la secretaría** crean los propósitos y todas las evidencias que necesiten en
+  Panel → Boletines → curso → **Propósitos y evidencias** (uno nuevo con sus evidencias, una por línea; copiar de otro curso).
+  Al crear o editar un curso en «Cursos y periodos» se le pueden marcar **varios propósitos** de una vez
+  (y escribir propósitos nuevos, uno por línea).
+- El **director(a) de grupo** ve en cada niño todos los propósitos y evidencias del curso, aunque no los tenga asignados
+  y aunque aún no estén calificados, antes de firmar y enviar. Solo califica los suyos.
+- El boletín cita el **Decreto 1411 de 2022** en lugar de la resolución (los certificados siguen mostrando la resolución).
+- Se retiraron los módulos de **notas parciales** («Notas parciales» de las familias, «Calificar un curso» y
+  «Ver notas parciales» del panel).
+
+Qué pasa con los datos al actualizar (`python manage.py migrate` solo **agrega** dos tablas; no borra nada):
+- Los boletines que ya se llenaron con logros y valoraciones de 0 a 100 se siguen viendo e imprimiendo igual que antes
+  («formato anterior»), también en «Años anteriores». Esas valoraciones quedan de solo consulta.
+- Las notas parciales que existían quedan guardadas en la base y en la copia de seguridad diaria, pero ya no se ven
+  en ninguna pantalla.
+- Antes de publicar, saca una copia (Railway → «copia-diaria» → *Run now*).
+
 ## Actualizar a la versión 7 (desde la v4, v3, v2 o v1)
 
 Reemplaza la carpeta del proyecto **conservando tu archivo `db.sqlite3`** y ejecuta:
@@ -73,7 +94,7 @@ Qué hace `migrate` con lo que ya tenías:
 `limpiar_demo_anterior` solo toca los cursos Quinto A, Sexto A y Sexto B, las materias Matemáticas, Lengua Castellana,
 Ciencias Naturales, Inglés y Sociales y los grados Cuarto a Séptimo (lo que creaba la demo de la versión 1).
 Para empezar de cero con la demo, también puedes borrar `db.sqlite3` y correr `migrate` y `cargar_demo`.
-Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Dimensiones y áreas.
+Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Propósitos.
 
 ## Cuando un niño sale del colegio
 
@@ -108,7 +129,7 @@ usan letra de 16 px para que el iPhone no haga zoom al escribir). El boletín im
 ## Usuarios de demo (clave de todos: `Demo-12345-xyz`)
 
 La demo tiene 4 años lectivos (3 terminados y el actual), cada uno con 4 periodos, los 4 niveles (Párvulos, Prejardín,
-Jardín y Transición), 9 dimensiones, 56 niños y 6 docentes. Los logros se crearon el primer año y se copiaron a los siguientes.
+Jardín y Transición), 9 propósitos, 56 niños y 6 docentes. Las evidencias de aprendizaje se crearon el primer año y se copiaron a los siguientes.
 
 | Cédula     | Usuario      | Rol            | Qué probar |
 |------------|--------------|----------------|------------|
@@ -117,7 +138,7 @@ Jardín y Transición), 9 dimensiones, 56 niños y 6 docentes. Los logros se cre
 | `91000004` | `madre4`     | Acudiente      | Tomás (Párvulos) |
 | `91000005` | `padre5`     | Acudiente      | Isabella (Prejardín) |
 | `91000003` | `padre3`     | Acudiente      | Cuenta sin vincular: mensaje de espera |
-| `63000011` | `docente`    | Docente        | Directora de Transición: califica, edita logros, firma y envía (hay un boletín devuelto) |
+| `63000011` | `docente`    | Docente        | Directora de Transición: califica, ve todo el boletín del curso, firma y envía (hay un boletín devuelto) |
 | `63000012` | `docente2`   | Docente        | Directora de Jardín |
 | `63000013` | `docente3`   | Docente        | Directora de Prejardín (periodo 3 a medio calificar) |
 | `63000014` | `docente4`   | Docente        | Directora de Párvulos |
@@ -130,35 +151,31 @@ Jardín y Transición), 9 dimensiones, 56 niños y 6 docentes. Los logros se cre
 ## Módulos
 
 Todo se navega igual: **año → curso → niño**. Cada niño aparece una sola vez y, dentro de él,
-todas sus dimensiones con el docente que las dicta.
+todos sus propósitos con el docente que los califica.
 
 | Módulo | Acudiente | Docente | Administrativo |
 |---|---|---|---|
-| Boletín descriptivo (dimensiones → logros con %, valoración 0–100, descripción por nivel, escala A+/A/B/C/D, asistencia, observaciones, firmas, código de verificación) | ve los periodos publicados e imprime/guarda PDF | califica a cada niño en todas sus dimensiones; edita logros | todo; imprime los boletines del curso |
-| Docentes | — | — | lista de docentes → marca sus dimensiones por curso y la dirección de grupo |
+| Boletín (propósitos → evidencias de aprendizaje: Logrado / En proceso, Decreto 1411 de 2022, asistencia, observaciones, firmas, código de verificación) | ve los periodos publicados e imprime/guarda PDF | califica las evidencias de sus propósitos; el director(a) ve todo el boletín del curso | crea propósitos y evidencias; todo; imprime los boletines del curso |
+| Docentes | — | — | lista de docentes → marca sus propósitos por curso y la dirección de grupo |
 | Estudiantes (ficha) | — | ficha de los niños de sus cursos | ficha completa con acudientes y pensiones |
 | Mensajería | lee y responde **solo a quien le escribió** | escribe a todo el curso o a familias escogidas | igual, y a todos los cursos |
 | Pagos de pensión | ve meses pagados/pendientes y recibe el aviso | — | tabla por curso: un clic marca/desmarca; recordatorio por correo |
 | Certificados de estudio | ve e imprime los emitidos | — | «estudia actualmente» o «estudió» (años, grados y periodos); número y código de verificación |
 | Documentos del colegio | ve/descarga | ve/descarga | sube PDF/Word/Excel/imagen, elige quién lo ve y si es de un curso |
-| Notas parciales, tareas, observador, asistencia, prematrícula | consulta | registra por curso | todo |
+| Tareas, observador, asistencia, prematrícula | consulta | registra por curso | todo |
 
 ### Reglas importantes
 
-- **Flujo del boletín** (por niño y periodo): los docentes valoran sus dimensiones → el **director de grupo** firma y
-  envía (solo si todas las dimensiones están valoradas) → la **rectoría/administración** aprueba y firma → la familia lo ve
+- **Flujo del boletín** (por niño y periodo): los docentes califican las evidencias de sus propósitos → el **director de grupo**
+  revisa todo el boletín, firma y envía (solo si todas las evidencias están calificadas) → la **rectoría/administración** aprueba y firma → la familia lo ve
   y recibe un correo. La administración también puede devolverlo con un motivo. Hay botones para enviar y aprobar
   todo un curso de una vez. Una vez enviado, el docente ya no puede cambiarlo, salvo que se lo devuelvan.
 - **Firmas**: cada docente o administrativo sube su firma en *Panel → Mi firma* (foto en papel blanco; el fondo se quita solo).
   Se pone sola en el boletín al firmar/aprobar y en los certificados que genere.
 - **4 periodos**: al crear un año lectivo se crean solos sus 4 periodos (ajusta fechas y días de clase en *Periodos*).
-- **Logros por curso y año**: son los mismos en los 4 periodos. Se copian de otro curso (Logros del año → «Copiar») o
-  todo el año a otro con *Boletines → Copiar cursos, dimensiones y logros a otro año* (no sobrescribe nada).
-
-- **Escala** (igual al boletín impreso): Excelente 97–100 (A+), Sobresaliente 90–96.99 (A), Bueno 80–89.99 (B),
-  Aceptable 65–79.99 (C), Deficiente 0–64.99 (D). Se cambia en `academico/models.py` (`ESCALA`).
-- **Valoración de una dimensión** = promedio ponderado de sus logros según su porcentaje. Si una dimensión no tiene
-  logros en un periodo, el docente escribe el valor directo.
+- **Evidencias por curso y año**: son las mismas en los 4 periodos. Se copian de otro curso (Propósitos y evidencias →
+  «Copiar») o todo el año a otro con *Boletines → Copiar cursos, propósitos y evidencias a otro año* (no sobrescribe nada).
+- **Valoración**: cada evidencia es «Logrado» o «En proceso». No hay promedios ni puesto en el boletín nuevo.
 - **Pensiones**: solo generan aviso los meses ya iniciados (el actual y los anteriores) que no estén marcados.
   Los meses futuros nunca generan aviso. Los meses que se cobran se configuran por año en *Configuración de pensiones*
   (por defecto febrero a noviembre). Una matrícula puede marcarse «exenta de pensión».
@@ -195,7 +212,7 @@ todas sus dimensiones con el docente que las dicta.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 177 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 171 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
@@ -231,7 +248,8 @@ Cada noche la plataforma saca una copia de **todos los datos** y la deja en una 
 
 - `copia_AAAA-MM-DD.xlsx`: un Excel para mirar. Las dos primeras hojas son:
   - **Estudiantes por año**: una fila por niño y año (si estuvo varios años, aparece una vez por año), con su grado,
-    curso, datos, acudiente principal (y los demás) y las notas de cada dimensión por periodo y la final, más los promedios.
+    curso, datos, acudiente principal (y los demás) y, por propósito y periodo, las evidencias logradas («3 de 5»);
+    si hay boletines del formato anterior, también sus notas numéricas.
   - **Pensiones**: una fila por niño y año, con los meses en columnas: «Pagado» (verde), «No pagado» (rojo),
     «Exento» o vacío si ese mes no se cobra.
 

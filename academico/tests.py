@@ -8,7 +8,7 @@ from django.urls import reverse
 from cuentas.models import AutorizacionDatos, Usuario
 
 from .models import (
-    InformePeriodo, AnioLectivo, Curso, Estudiante, ExportacionLog, HistorialNota, Materia, Matricula, Nota, Periodo, Vinculo,
+    InformePeriodo, AnioLectivo, Curso, Estudiante, ExportacionLog, Materia, Matricula, Nota, Periodo, Vinculo,
 )
 
 
@@ -239,7 +239,7 @@ from django.utils import timezone
 from PIL import Image
 
 from .models import (
-    Asistencia, AsignacionDocente, ConfiguracionColegio, FotoEstudiante, Grado, NotaParcial, Observacion,
+    Asistencia, AsignacionDocente, ConfiguracionColegio, FotoEstudiante, Grado, Observacion,
     Prematricula, Tarea,
 )
 
@@ -360,17 +360,17 @@ class ModulosPadresTest(BaseTest):
     def test_hub_muestra_los_modulos_con_su_clase_de_color(self):
         self.entrar()
         r = self.client.get(reverse("estudiante", args=[self.hijo.pk]))
-        for clave in ["boletines", "parciales", "tareas", "observador", "asistencia", "prematricula", "datos"]:
+        for clave in ["boletines", "tareas", "observador", "asistencia", "prematricula", "datos"]:
             self.assertContains(r, f"mod-{clave}")
+        self.assertNotContains(r, "Notas parciales")  # módulo retirado
 
-    def test_hub_sin_permiso_de_notas_oculta_boletines_y_parciales(self):
+    def test_hub_sin_permiso_de_notas_oculta_boletines(self):
         self.vinculo.puede_ver_notas = False
         self.vinculo.save()
         self.entrar()
         r = self.client.get(reverse("estudiante", args=[self.hijo.pk]))
         self.assertNotContains(r, "mod-boletines")
-        self.assertNotContains(r, "mod-parciales")
-        self.assertEqual(self.client.get(reverse("parciales", args=[self.hijo.pk])).status_code, 403)
+        self.assertEqual(self.client.get(reverse("boletines", args=[self.hijo.pk])).status_code, 403)
 
     def test_resumen_del_ano_en_boletines(self):
         self.entrar()
@@ -380,19 +380,10 @@ class ModulosPadresTest(BaseTest):
         self.assertContains(r, "PROMEDIO")
         self.assertNotContains(r, "Segundo")
 
-    def test_parciales_propias_y_agrupadas(self):
-        m = Matricula.objects.get(estudiante=self.hijo)
-        o = Matricula.objects.get(estudiante=self.ajeno)
-        NotaParcial.objects.create(matricula=m, materia=self.mate, periodo=self.p1, tipo="QUIZ", titulo="Quiz A", valor=Decimal("80"))
-        NotaParcial.objects.create(matricula=m, materia=self.mate, periodo=self.p1, tipo="TALLER", titulo="Taller B", valor=Decimal("100"))
-        NotaParcial.objects.create(matricula=o, materia=self.mate, periodo=self.p1, tipo="QUIZ", titulo="Quiz del otro", valor=Decimal("40"))
+    def test_notas_parciales_ya_no_existen(self):
+        """El módulo de notas parciales se retiró: ni familias ni docentes tienen pantallas para ellas."""
         self.entrar()
-        r = self.client.get(reverse("parciales", args=[self.hijo.pk]))
-        self.assertContains(r, "Quiz A")
-        self.assertContains(r, "Taller B")
-        self.assertContains(r, "Promedio 90")
-        self.assertNotContains(r, "Quiz del otro")
-        self.assertEqual(self.client.get(reverse("parciales", args=[self.ajeno.pk])).status_code, 404)
+        self.assertEqual(self.client.get(f"/estudiante/{self.hijo.pk}/notas-parciales/").status_code, 404)
 
     def test_calendario_de_tareas_solo_del_curso_del_estudiante(self):
         hoy = timezone.localdate()
@@ -524,7 +515,8 @@ class PanelPersonalTest(BaseTest):
     def test_cada_rol_ve_su_panel(self):
         self.entrar("prof")
         r = self.client.get(reverse("panel"))
-        self.assertContains(r, "Calificar un curso")
+        self.assertNotContains(r, "Calificar un curso")  # notas parciales: retirado
+        self.assertNotContains(r, "Ver notas parciales")
         self.assertContains(r, "Tomar asistencia")
         self.assertNotContains(r, "Exportar a Excel")
         self.assertNotContains(r, "Datos del colegio")
@@ -537,40 +529,10 @@ class PanelPersonalTest(BaseTest):
         self.entrar("papa")  # un acudiente no entra al panel
         self.assertRedirects(self.client.get(reverse("panel")), reverse("inicio"), fetch_redirect_response=False)
 
-    def test_calificar_curso_completo(self):
+    def test_pantallas_de_notas_parciales_retiradas(self):
         self.entrar("prof")
-        base = {"asignacion": self.asig.pk, "periodo": self.p3.pk}
-        r = self.client.get(reverse("calificar"), base)
-        self.assertContains(r, "Prueba Ana")
-        datos = dict(base, tipo="QUIZ", titulo="Quiz 1", fecha=timezone.localdate().isoformat())
-        m_ana = Matricula.objects.get(estudiante=self.hijo)
-        datos[f"v_{m_ana.pk}"] = "92,5"  # acepta coma decimal
-        r = self.client.post(reverse("calificar"), datos)
-        self.assertEqual(r.status_code, 302)
-        n = NotaParcial.objects.get(tipo="QUIZ")
-        self.assertEqual((n.matricula, n.valor, n.materia, n.registrada_por), (m_ana, Decimal("92.5"), self.mate, self.prof))
-        self.assertEqual(NotaParcial.objects.filter(tipo="QUIZ").count(), 1)  # los vacíos no se guardan
-
-    def test_calificar_rechaza_valores_invalidos_sin_guardar_nada(self):
-        self.entrar("prof")
-        m_ana = Matricula.objects.get(estudiante=self.hijo)
-        m_luis = Matricula.objects.get(estudiante=self.ajeno)
-        datos = {"asignacion": self.asig.pk, "periodo": self.p3.pk, "tipo": "QUIZ", "fecha": timezone.localdate().isoformat(),
-                 f"v_{m_ana.pk}": "80", f"v_{m_luis.pk}": "101"}
-        r = self.client.post(reverse("calificar"), datos)
-        self.assertEqual(r.status_code, 200)
-        self.assertContains(r, "Debe estar entre 0 y 100")
-        self.assertEqual(NotaParcial.objects.count(), 0)
-
-    def test_docente_no_califica_cursos_ajenos_ni_periodos_cerrados(self):
-        otro = Curso.objects.create(anio=self.anio, nombre="Sexto B")
-        ajena = AsignacionDocente.objects.create(docente=Usuario.objects.create_user("otro_prof", password="x", rol="DOCENTE"), curso=otro, materia=self.mate)
-        cerrado = Periodo.objects.create(anio=self.anio, numero=4, nombre="Cuarto", cerrado=True)
-        self.entrar("prof")
-        r = self.client.get(reverse("calificar"), {"asignacion": ajena.pk, "periodo": self.p3.pk})
-        self.assertIsNone(r.context["asignacion"])
-        r = self.client.get(reverse("calificar"), {"asignacion": self.asig.pk, "periodo": cerrado.pk})
-        self.assertNotEqual(r.context["periodo"], cerrado)
+        for url in ("/panel/calificar/", "/panel/notas-parciales/"):
+            self.assertEqual(self.client.get(url).status_code, 404, url)
 
     def test_tomar_asistencia(self):
         self.entrar("prof")

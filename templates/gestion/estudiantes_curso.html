@@ -6,10 +6,10 @@
   <span class="cab-icono">{% icono "users" %}</span>
   <div class="cab-texto"><h1>{{ curso.nombre }}</h1><p>{{ curso.get_jornada_display }} · Director(a): {{ curso.director|default:"por asignar" }}</p></div>
 </header>
-<h2>Dimensiones y docentes del curso</h2>
+<h2>Propósitos y docentes del curso</h2>
 <div class="lista" style="padding:.4rem 0">
   {% for a in asignaciones %}<div class="fila-asist"><span>{{ a.materia }}</span><span class="ayuda">{{ a.docente }}</span></div>
-  {% empty %}<div class="fila-asist">Aún no hay dimensiones asignadas a este curso.</div>{% endfor %}
+  {% empty %}<div class="fila-asist">Aún no hay propósitos asignados a este curso.</div>{% endfor %}
 </div>
 <h2>Niños ({{ matriculas|length }})</h2>
 <div class="lista">

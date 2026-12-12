@@ -1,6 +1,6 @@
 import random
 from datetime import date, timedelta
-from decimal import ROUND_HALF_UP, Decimal
+from decimal import Decimal
 from io import BytesIO
 
 from django.core.management import call_command
@@ -12,8 +12,8 @@ from PIL import Image, ImageDraw
 from academico.gestion import crear_periodos
 from academico.imagenes import procesar_firma, procesar_foto, procesar_logo
 from academico.models import (
-    AnioLectivo, AsignacionDocente, Asistencia, CalificacionLogro, ConfiguracionColegio, Curso, Estudiante,
-    FotoEstudiante, Grado, InformePeriodo, Logro, Materia, Matricula, Nota, NotaParcial, Observacion, Periodo,
+    AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, ConfiguracionColegio, Curso, Estudiante,
+    EvidenciaAprendizaje, FotoEstudiante, Grado, InformePeriodo, Materia, Matricula, Observacion, Periodo,
     Prematricula, Tarea, Vinculo,
 )
 from certificados.models import Certificado
@@ -50,8 +50,8 @@ def _logo_demo():
     return buf
 
 
-# Logros reales de Transición (tercer periodo), tomados del boletín del colegio.
-# (logro, descripción para nivel Excelente)
+# Evidencias de ejemplo de Transición (tomadas de los logros del boletín anterior del colegio).
+# (evidencia, descripción del formato anterior; solo se usa el primer texto)
 LOGROS_TRANSICION = {
     "Comportamiento": [
         ("Cumple con el horario establecido de los uniformes.", "Demuestra excelente presentación personal, llevando siempre impecable el uniforme."),
@@ -119,8 +119,8 @@ LOGROS_TRANSICION = {
 }
 
 
-# Logros de ejemplo para los otros niveles (3 por dimensión). El colegio los reemplaza por los suyos
-# desde Panel → Boletines → curso → Logros, y luego los copia al año siguiente.
+# Evidencias de ejemplo para los otros niveles (3 por propósito). El colegio las reemplaza por las suyas
+# desde Panel → Boletines → curso → Propósitos y evidencias, y luego las copia al año siguiente.
 LOGROS_NIVELES = {
     "Párvulos": {
         "Comportamiento": ["Se adapta con alegría a la rutina del jardín.", "Saluda y se despide de sus compañeros y maestras.", "Espera su turno con ayuda de la maestra."],
@@ -303,35 +303,24 @@ class Command(BaseCommand):
                     prof = ingles if n == "Lengua Inglesa" else fisica if n == "Dimensión Corporal" else directores[nivel]
                     AsignacionDocente.objects.update_or_create(curso=c, materia=m, defaults={"docente": prof})
 
-        # --- logros: se crean en el primer año y se COPIAN a los siguientes (como lo haría el colegio)
+        # --- evidencias de aprendizaje: se crean el primer año y se COPIAN a los siguientes (como lo haría el colegio)
         for nivel in NIVELES:
             primero = cursos[(-3, nivel)]
-            if not Logro.objects.filter(curso=primero).exists():
-                nuevos = []
+            if not EvidenciaAprendizaje.objects.filter(curso=primero).exists():
                 if nivel == "Transición":
-                    fuente = {n: lista for n, lista in LOGROS_TRANSICION.items()}
+                    fuente = {n: [t for t, _ in lista] for n, lista in LOGROS_TRANSICION.items()}
                 else:
-                    fuente = {n: [(t, f"Lo logra con excelente seguridad y autonomía: {t[0].lower()}{t[1:]}") for t in lista]
-                              for n, lista in LOGROS_NIVELES[nivel].items()}
-                for n, lista in fuente.items():
-                    pct = (Decimal("100") / len(lista)).quantize(Decimal("0.01"))
-                    for orden, (texto, excelente) in enumerate(lista, start=1):
-                        t = f"{texto[0].lower()}{texto[1:]}"
-                        nuevos.append(Logro(
-                            curso=primero, materia=dims[n], texto=texto, orden=orden,
-                            porcentaje=pct if orden < len(lista) else Decimal("100") - pct * (len(lista) - 1),
-                            desc_excelente=excelente, desc_sobresaliente=f"Alcanza muy bien el logro: {t}",
-                            desc_bueno=f"Avanza de forma adecuada: {t}",
-                            desc_aceptable=f"Se encuentra afianzando este logro con acompañamiento: {t}",
-                            desc_deficiente=f"Requiere refuerzo en casa y en el aula para alcanzar el logro: {t}",
-                        ))
-                Logro.objects.bulk_create(nuevos)
+                    fuente = LOGROS_NIVELES[nivel]
+                EvidenciaAprendizaje.objects.bulk_create([
+                    EvidenciaAprendizaje(curso=primero, materia=dims[n], texto=texto, orden=orden)
+                    for n, lista in fuente.items() for orden, texto in enumerate(lista, start=1)
+                ])
             for k in (-2, -1, 0):
                 destino = cursos[(k, nivel)]
-                if not Logro.objects.filter(curso=destino).exists():
-                    Logro.objects.bulk_create([
-                        Logro(curso=destino, materia_id=lg.materia_id, **{c: getattr(lg, c) for c in Logro.CAMPOS_COPIA})
-                        for lg in Logro.objects.filter(curso=cursos[(k - 1, nivel)])
+                if not EvidenciaAprendizaje.objects.filter(curso=destino).exists():
+                    EvidenciaAprendizaje.objects.bulk_create([
+                        EvidenciaAprendizaje(curso=destino, materia_id=ev.materia_id, texto=ev.texto, orden=ev.orden)
+                        for ev in EvidenciaAprendizaje.objects.filter(curso=cursos[(k - 1, nivel)])
                     ])
 
         # --- niños por cohorte: cada cohorte entra a Párvulos un año y sube de nivel cada año
@@ -380,12 +369,12 @@ class Command(BaseCommand):
 
         # --- valoraciones, notas y boletines (en bloque: miles de registros en segundos)
         ahora = timezone.now()
-        logros_por_curso = {}
-        for lg in Logro.objects.filter(curso__in=cursos.values()).order_by("orden", "id"):
-            logros_por_curso.setdefault(lg.curso_id, []).append(lg)
-        ya_calificados = set(CalificacionLogro.objects.filter(matricula__in=[m.pk for m in matriculas.values()])
+        evidencias_por_curso = {}
+        for ev in EvidenciaAprendizaje.objects.filter(curso__in=cursos.values()).order_by("orden", "id"):
+            evidencias_por_curso.setdefault(ev.curso_id, []).append(ev)
+        ya_calificados = set(CalificacionEvidencia.objects.filter(matricula__in=[m.pk for m in matriculas.values()])
                              .values_list("matricula_id", "periodo_id").distinct())
-        nuevas_calif, nuevas_notas, informes = [], [], []
+        nuevas_calif, informes = [], []
         estado_p3 = {"Transición": "ENVIADO", "Jardín": "APROBADO", "Prejardín": "BORRADOR", "Párvulos": "ENVIADO"}
         for (doc, k), m in matriculas.items():
             if m.estado == Matricula.Estado.RETIRADA:
@@ -399,25 +388,14 @@ class Command(BaseCommand):
                 if k == 0 and p.numero == 3 and nivel == "Prejardín" and int(doc) % 2:
                     continue  # Prejardín va a mitad de camino en el periodo 3
                 if k == 0 and p.numero == 3 and doc == "1004":
-                    continue  # Samuel: pendiente, para ver «falta valorar»
+                    continue  # Samuel: pendiente, para ver «falta calificar»
                 if (m.pk, p.pk) in ya_calificados:
                     continue
-                suma = {}
-                for lg in logros_por_curso.get(m.curso_id, []):
-                    v = _valor(rng, habilidad, p.numero)
-                    nuevas_calif.append(CalificacionLogro(matricula=m, logro=lg, periodo=p, valor=v,
-                                                          descripcion=lg.descripcion_sugerida(v), registrada_por=m.curso.director))
-                    acc = suma.setdefault(lg.materia_id, [Decimal(0), Decimal(0)])
-                    acc[0] += v * lg.porcentaje
-                    acc[1] += lg.porcentaje
-                previas = {n.materia_id: n for n in Nota.objects.filter(matricula=m, periodo=p)}
-                for materia_id, (total, peso) in suma.items():
-                    valor = (total / peso).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                    if materia_id in previas:  # demo anterior: se actualiza (deja huella en el historial)
-                        previas[materia_id].valor = valor
-                        previas[materia_id].save()
-                    else:
-                        nuevas_notas.append(Nota(matricula=m, materia_id=materia_id, periodo=p, valor=valor))
+                for ev in evidencias_por_curso.get(m.curso_id, []):
+                    logrado = _valor(rng, habilidad, p.numero) >= 80
+                    nuevas_calif.append(CalificacionEvidencia(
+                        matricula=m, evidencia=ev, periodo=p, registrada_por=m.curso.director,
+                        valor=CalificacionEvidencia.Valor.LOGRADO if logrado else CalificacionEvidencia.Valor.EN_PROCESO))
                 # Flujo del boletín
                 if k < 0 or p.numero <= 2:
                     estado = "APROBADO"
@@ -438,8 +416,7 @@ class Command(BaseCommand):
                     enviado_en=ahora if estado in ("ENVIADO", "APROBADO") else None,
                     aprobado_por=rectora if estado == "APROBADO" else None, aprobado_en=ahora if estado == "APROBADO" else None,
                 ))
-        CalificacionLogro.objects.bulk_create(nuevas_calif, batch_size=1000)
-        Nota.objects.bulk_create(nuevas_notas, batch_size=1000)
+        CalificacionEvidencia.objects.bulk_create(nuevas_calif, batch_size=1000)
         existentes = set(InformePeriodo.objects.values_list("matricula_id", "periodo_id"))
         InformePeriodo.objects.bulk_create([i for i in informes if (i.matricula_id, i.periodo_id) not in existentes], batch_size=1000)
         # Un boletín devuelto en Transición, para ver el motivo
@@ -473,16 +450,8 @@ class Command(BaseCommand):
 
         actuales = {nivel: cursos[(0, nivel)] for nivel in NIVELES}
         sofia, mateo = matriculas[("1001", 0)], matriculas[("1002", 0)]
-        transicion, jardin = actuales["Transición"], actuales["Jardín"]
+        jardin = actuales["Jardín"]
         docente = directores["Transición"]
-        p4 = periodos[0][3]
-
-        # --- notas parciales (0 a 100)
-        if not NotaParcial.objects.exists():
-            for mat in Matricula.objects.filter(curso=transicion, estado="ACTIVA"):
-                for tipo, titulo, dias in [("ACTIVIDAD", "Conteo hasta 100", 20), ("TALLER", "Taller de sumas", 14), ("EVALUACION", "Evaluación de números", 8)]:
-                    NotaParcial.objects.create(matricula=mat, materia=dims["Dimensión Cognitiva"], periodo=p4, tipo=tipo, titulo=titulo,
-                                               fecha=hoy - timedelta(days=dias), valor=Decimal(rng_global.randint(75, 100)), registrada_por=docente)
 
         # --- tareas
         if not Tarea.objects.exists():
@@ -555,7 +524,7 @@ class Command(BaseCommand):
 
         total = Matricula.objects.filter(curso__in=cursos.values()).count()
         self.stdout.write(self.style.SUCCESS(f"Datos de demo cargados: 4 años ({anios[-3].nombre} a {anios[0].nombre}), "
-                                             f"{len(estudiantes)} niños, {total} matrículas, {CalificacionLogro.objects.count()} valoraciones."))
+                                             f"{len(estudiantes)} niños, {total} matrículas, {CalificacionEvidencia.objects.count()} evidencias calificadas."))
         self.stdout.write(f"Se ingresa con la cédula. Clave de todos: {CLAVE}")
         self.stdout.write("  Familias: 91000001 padre1 (Sofía, 4 años en el colegio, y Mateo) · 91000002 madre2 · 91000004 madre4 · 91000005 padre5 · 91000003 padre3 (sin estudiantes)")
         self.stdout.write("  Personal: 63000001 secretaria · 63000002 rectora · 63000011 docente (Transición) · 63000012 docente2 (Jardín) · "

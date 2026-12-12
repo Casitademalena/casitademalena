@@ -18,8 +18,8 @@ from pagos import servicio as pagos
 from pagos.models import ConfiguracionPension, Pago
 
 from .models import (
-    AnioLectivo, AsignacionDocente, CalificacionLogro, Curso, Estudiante, Grado, InformePeriodo, Logro, Materia,
-    Matricula, Nota, Periodo, Vinculo,
+    AnioLectivo, AsignacionDocente, CalificacionEvidencia, CalificacionLogro, Curso, Estudiante, EvidenciaAprendizaje,
+    Grado, InformePeriodo, Logro, Materia, Matricula, Nota, Periodo, Vinculo,
 )
 
 
@@ -49,10 +49,9 @@ class Base(TestCase):
         Vinculo.objects.create(acudiente=cls.mama, estudiante=cls.luis, parentesco="MADRE", es_principal=True)
         for u in (cls.papa, cls.mama):
             AutorizacionDatos.objects.create(usuario=u, version=settings.VERSION_AUTORIZACION)
-        cls.l1 = Logro.objects.create(curso=cls.curso, materia=cls.cog, texto="Cuenta hasta 100", porcentaje=60,
-                                      desc_excelente="Cuenta con total seguridad.", desc_bueno="Cuenta con algunas ayudas.")
-        cls.l2 = Logro.objects.create(curso=cls.curso, materia=cls.cog, texto="Escribe números", porcentaje=40,
-                                      desc_excelente="Escribe con precisión.")
+        cls.e1 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.cog, texto="Cuenta hasta 100", orden=1)
+        cls.e2 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.cog, texto="Escribe números", orden=2)
+        cls.e3 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.ing, texto="Says hello and goodbye", orden=1)
 
     def entrar(self, u):
         self.client.login(username=u, password="x")
@@ -62,26 +61,27 @@ class BoletinDescriptivoTest(Base):
     def url(self, mat=None):
         return reverse("g_calificar_estudiante", args=[self.curso.pk, (mat or self.m_ana).pk]) + f"?periodo={self.p2.pk}"
 
-    def test_docente_califica_un_nino_con_todas_sus_dimensiones(self):
+    def test_docente_califica_las_evidencias_de_sus_propositos(self):
         self.entrar("prof")
         r = self.client.get(self.url())
         self.assertContains(r, "Cuenta hasta 100")
-        self.assertNotContains(r, f"name=\"m_{self.ing.pk}\"")  # la dicta otra docente: no la puede calificar
-        self.assertContains(r, "Falta valorar: Dimensión Cognitiva, Lengua Inglesa")
-        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "100", f"d_{self.l1.pk}": "",
-                                          f"v_{self.l2.pk}": "85"})
+        self.assertNotContains(r, f'name="e_{self.e3.pk}"')  # la califica otra docente: no la puede calificar
+        self.assertContains(r, "Falta calificar: Dimensión Cognitiva (2 evidencias), Lengua Inglesa (1 evidencia)")
+        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "LOGRADO", f"e_{self.e2.pk}": "EN_PROCESO",
+                                          f"e_{self.e3.pk}": "LOGRADO"})  # la de inglés no es suya: se ignora
         self.assertEqual(r.status_code, 302)
-        c = CalificacionLogro.objects.get(matricula=self.m_ana, logro=self.l1, periodo=self.p2)
-        self.assertEqual(c.descripcion, "Cuenta con total seguridad.")  # descripción sugerida por nivel
-        nota = Nota.objects.get(matricula=self.m_ana, materia=self.cog, periodo=self.p2)
-        self.assertEqual(nota.valor, Decimal("94.00"))  # 100*60% + 85*40%
-        self.assertEqual(nota.letra, "A")
+        valores = dict(CalificacionEvidencia.objects.filter(matricula=self.m_ana, periodo=self.p2).values_list("evidencia_id", "valor"))
+        self.assertEqual(valores, {self.e1.pk: "LOGRADO", self.e2.pk: "EN_PROCESO"})
+        self.assertFalse(Nota.objects.exists())  # ya no hay notas numéricas
+        # «Sin calificar» borra la calificación
+        self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "", f"e_{self.e2.pk}": "EN_PROCESO"})
+        self.assertFalse(CalificacionEvidencia.objects.filter(evidencia=self.e1).exists())
 
     def test_valor_invalido_no_guarda_nada(self):
         self.entrar("prof")
-        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "120", f"v_{self.l2.pk}": "90"})
-        self.assertContains(r, "Debe estar entre 0 y 100")
-        self.assertFalse(CalificacionLogro.objects.exists())
+        r = self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "95", f"e_{self.e2.pk}": "LOGRADO"})
+        self.assertContains(r, "Elige «Logrado» o «En proceso»")
+        self.assertFalse(CalificacionEvidencia.objects.exists())
 
     def test_periodo_cerrado_bloquea_al_docente(self):
         self.entrar("prof")
@@ -95,9 +95,31 @@ class BoletinDescriptivoTest(Base):
     def calificar_todo(self, mat=None):
         mat = mat or self.m_ana
         self.entrar("prof")
-        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "90", f"v_{self.l2.pk}": "90", "observaciones": "Promovida al grado Primero."})
+        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "LOGRADO", f"e_{self.e2.pk}": "LOGRADO",
+                                         "observaciones": "Promovida al grado Primero."})
         self.entrar("prof2")
-        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"m_{self.ing.pk}": "95"})
+        self.client.post(self.url(mat), {"periodo": self.p2.pk, f"e_{self.e3.pk}": "EN_PROCESO"})
+
+    def test_directora_ve_todo_el_boletin_antes_de_enviarlo(self):
+        """La directora ve las evidencias de otros docentes (calificadas o no), pero solo califica las suyas."""
+        self.entrar("prof")
+        r = self.client.get(self.url())
+        self.assertContains(r, "Says hello")  # evidencia de inglés: no es suya
+        self.assertContains(r, "solo consulta")
+        self.assertContains(r, "Sin calificar")
+        self.entrar("prof2")
+        self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e3.pk}": "EN_PROCESO"})
+        self.entrar("prof")
+        r = self.client.get(self.url())
+        self.assertContains(r, '<span class="estado-evidencia EN_PROCESO">En proceso</span>', html=True)
+        # En la lista del curso cuenta todas las evidencias, no solo las suyas
+        r = self.client.get(reverse("g_boletines_curso", args=[self.curso.pk]) + f"?periodo={self.p2.pk}")
+        self.assertContains(r, "1 de 3 evidencias")
+        # Una docente que no dirige el curso no ve las evidencias de las demás
+        self.entrar("prof2")
+        r = self.client.get(self.url())
+        self.assertNotContains(r, "Cuenta hasta 100")
+        self.assertContains(r, "Says hello")
 
     def test_flujo_docente_firma_admin_aprueba_y_luego_lo_ve_la_familia(self):
         self.calificar_todo()
@@ -110,8 +132,8 @@ class BoletinDescriptivoTest(Base):
         self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
         inf.refresh_from_db()
         self.assertEqual((inf.estado, inf.enviado_por), ("ENVIADO", self.prof))
-        # Ya firmado: el docente no puede cambiar valoraciones ni el docente aprueba
-        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "10"}).status_code, 403)
+        # Ya firmado: el docente no puede cambiar calificaciones ni el docente aprueba
+        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "EN_PROCESO"}).status_code, 403)
         self.assertEqual(self.client.post(self.url(), {"accion": "aprobar", "periodo": self.p2.pk}).status_code, 403)
         # La familia aún no lo ve
         self.entrar("papa")
@@ -125,7 +147,10 @@ class BoletinDescriptivoTest(Base):
         self.entrar("papa")
         r = self.client.get(reverse("boletines", args=[self.ana.pk]) + f"?periodo={self.p2.pk}")
         self.assertContains(r, "Promovida al grado Primero.")
+        self.assertContains(r, "Propósito: Dimensión Cognitiva")
         self.assertContains(r, "Cuenta hasta 100")
+        self.assertContains(r, "Decreto 1411 de 2022")
+        self.assertNotContains(r, "Escala de valores")  # sin notas numéricas
         self.assertNotContains(r, "BORRADOR")
         self.client.logout()
         r = self.client.get(reverse("verificar_boletin", args=[inf.codigo]))
@@ -134,7 +159,7 @@ class BoletinDescriptivoTest(Base):
 
     def test_no_se_envia_incompleto(self):
         self.entrar("prof")
-        self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "90"})
+        self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "LOGRADO"})
         self.client.post(self.url(), {"accion": "enviar", "periodo": self.p2.pk})
         self.assertEqual(InformePeriodo.objects.get(matricula=self.m_ana, periodo=self.p2).estado, "BORRADOR")
 
@@ -148,7 +173,7 @@ class BoletinDescriptivoTest(Base):
         self.assertEqual((inf.estado, inf.nota_devolucion), ("DEVUELTO", "Revisar inglés"))
         self.entrar("prof")
         self.assertContains(self.client.get(reverse("panel")), "1 devuelto")
-        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"v_{self.l1.pk}": "80", f"v_{self.l2.pk}": "90"}).status_code, 302)
+        self.assertEqual(self.client.post(self.url(), {"periodo": self.p2.pk, f"e_{self.e1.pk}": "EN_PROCESO", f"e_{self.e2.pk}": "LOGRADO"}).status_code, 302)
 
     def test_aprobar_y_enviar_en_bloque(self):
         self.calificar_todo(self.m_ana)
@@ -186,40 +211,83 @@ class BoletinDescriptivoTest(Base):
         self.assertContains(r, "data:image/png;base64,")
         self.assertContains(r, "BORRADOR")  # aún no aprobado
 
-    def test_logros_se_editan_por_dimension(self):
+    def test_solo_la_administracion_crea_evidencias(self):
+        url = reverse("g_evidencias", args=[self.curso.pk])
         self.entrar("prof")
-        url = reverse("g_logros", args=[self.curso.pk]) + f"?materia={self.cog.pk}"
-        self.assertContains(self.client.get(url), "Escribe números")
-        # Una dimensión que no es suya no se puede abrir: cae en la primera propia
-        self.assertEqual(self.client.get(reverse("g_logros", args=[self.curso.pk]) + f"?materia={self.ing.pk}").context["materia"], self.cog)
+        r = self.client.get(url)
+        self.assertContains(r, "Escribe números")
+        self.assertContains(r, "Solo consulta")
+        self.assertEqual(self.client.post(url, {"accion": "guardar", f"nuevas_{self.cog.pk}": "Otra"}).status_code, 403)
+        self.entrar("sec")
+        self.client.post(url, {"accion": "guardar", f"ev_{self.e2.pk}": "Escribe números hasta 50",
+                               f"nuevas_{self.cog.pk}": "- Suma con objetos\n\nResta con objetos"})
+        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=self.curso, materia=self.cog).values_list("texto", flat=True)),
+                         ["Cuenta hasta 100", "Escribe números hasta 50", "Suma con objetos", "Resta con objetos"])
 
-    def test_mismos_logros_en_todos_los_periodos(self):
+    def test_nuevo_proposito_con_varias_evidencias(self):
+        self.entrar("sec")
+        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {
+            "accion": "nuevo_proposito", "nombre": "Disfrutan aprender", "docente": self.prof.pk,
+            "evidencias_nuevas": "Explora su entorno\nHace preguntas\nPropone soluciones"})
+        prop = Materia.objects.get(nombre="Disfrutan aprender")
+        self.assertEqual(EvidenciaAprendizaje.objects.filter(curso=self.curso, materia=prop).count(), 3)
+        self.assertEqual(AsignacionDocente.objects.get(curso=self.curso, materia=prop).docente, self.prof)
+        # Sin evidencias no se crea
+        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {"accion": "nuevo_proposito", "nombre": "Vacío", "evidencias_nuevas": ""})
+        self.assertFalse(Materia.objects.filter(nombre="Vacío").exists())
+
+    def test_evidencia_calificada_no_se_borra(self):
+        self.calificar_todo()
+        self.entrar("sec")
+        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {"accion": "guardar", f"del_{self.e1.pk}": "1"})
+        self.assertTrue(EvidenciaAprendizaje.objects.filter(pk=self.e1.pk).exists())
+
+    def test_mismas_evidencias_en_todos_los_periodos(self):
         self.entrar("prof")
         for p in (self.p2, Periodo.objects.create(anio=self.anio, numero=3, nombre="Tercer periodo")):
             r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={p.pk}")
             self.assertContains(r, "Cuenta hasta 100")
 
-    def test_copiar_logros_de_otro_curso(self):
-        jardin_b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado)
-        AsignacionDocente.objects.create(docente=self.prof, curso=jardin_b, materia=self.cog)
-        self.entrar("prof")
-        self.client.post(reverse("g_logros", args=[jardin_b.pk]), {"accion": "copiar", "materia": self.cog.pk, "origen": self.curso.pk})
-        self.assertEqual(list(Logro.objects.filter(curso=jardin_b).values_list("texto", flat=True)), ["Cuenta hasta 100", "Escribe números"])
+    def test_copiar_evidencias_de_otro_curso(self):
+        b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado)
+        self.entrar("sec")
+        self.client.post(reverse("g_evidencias", args=[b.pk]), {"accion": "copiar", "origen": self.curso.pk})
+        self.assertEqual(EvidenciaAprendizaje.objects.filter(curso=b).count(), 3)
+        self.assertEqual(AsignacionDocente.objects.get(curso=b, materia=self.ing).docente, self.prof2)
 
     def test_imprimir_curso(self):
         self.entrar("sec")
         r = self.client.get(reverse("g_imprimir_boletines", args=[self.curso.pk]) + f"?periodo={self.p2.pk}")
         self.assertContains(r, "Boletín descriptivo", count=2)
 
+    def test_boletin_del_formato_anterior_se_ve_igual(self):
+        """Un boletín que ya se emitió con logros y valoraciones numéricas se sigue mostrando tal cual."""
+        lg = Logro.objects.create(curso=self.curso, materia=self.cog, texto="Logro viejo", porcentaje=100)
+        CalificacionLogro.objects.create(matricula=self.m_ana, logro=lg, periodo=self.p1, valor=95, descripcion="Muy bien.")
+        Nota.objects.create(matricula=self.m_ana, materia=self.cog, periodo=self.p1, valor=95)
+        InformePeriodo.objects.create(matricula=self.m_ana, periodo=self.p1, estado="APROBADO", aprobado_por=self.sec)
+        self.entrar("papa")
+        r = self.client.get(reverse("boletines", args=[self.ana.pk]) + f"?periodo={self.p1.pk}")
+        self.assertContains(r, "Logro viejo")
+        self.assertContains(r, "Escala de valores")
+        self.assertNotContains(r, "Decreto 1411")
+        self.entrar("prof")
+        r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={self.p1.pk}")
+        self.assertContains(r, "formato anterior")
+        self.assertNotContains(r, f'name="e_{self.e1.pk}"')
+
 
 class CopiarAnioTest(Base):
-    def test_copia_cursos_dimensiones_y_logros_sin_sobrescribir(self):
+    def test_copia_cursos_propositos_y_evidencias_sin_sobrescribir(self):
         nuevo = AnioLectivo.objects.create(nombre="2027")
         ya = Curso.objects.create(anio=nuevo, nombre="Transición A", grado=self.grado)
-        Logro.objects.create(curso=ya, materia=self.cog, texto="Propio del 2027")
+        EvidenciaAprendizaje.objects.create(curso=ya, materia=self.cog, texto="Propia del 2027")
         self.entrar("sec")
         self.client.post(reverse("g_copiar_anio"), {"origen": self.anio.pk, "destino": nuevo.pk})
-        self.assertEqual(list(Logro.objects.filter(curso=ya).values_list("texto", flat=True)), ["Propio del 2027"])  # no se tocó
+        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=ya, materia=self.cog).values_list("texto", flat=True)),
+                         ["Propia del 2027"])  # no se tocó
+        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=ya, materia=self.ing).values_list("texto", flat=True)),
+                         ["Says hello and goodbye"])  # el propósito sin evidencias propias sí se copió
         self.assertTrue(Curso.objects.filter(anio=nuevo, nombre="Jardín A").exists())
         self.assertEqual(AsignacionDocente.objects.get(curso=ya, materia=self.ing).docente, self.prof2)
         self.assertEqual(Periodo.objects.filter(anio=nuevo).count(), 4)
@@ -416,3 +484,41 @@ class EscalaMigracionTest(TransactionTestCase):
         ex.loader.build_graph()
         ex.migrate(ex.loader.graph.leaf_nodes())
         self.assertEqual(Nota.objects.get().valor, Decimal("90"))
+
+
+class PropositosAlCrearCursoTest(Base):
+    def test_crear_curso_con_varios_propositos(self):
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        r = self.client.post(reverse("admin:academico_curso_add"), {
+            "anio": self.anio.pk, "nombre": "Párvulos A", "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
+            "propositos": [self.cog.pk, self.ing.pk], "nuevos_propositos": "Construyen su identidad\nSon comunicadores activos",
+            "docente_propositos": "",
+        })
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
+        curso = Curso.objects.get(nombre="Párvulos A")
+        asign = dict(AsignacionDocente.objects.filter(curso=curso).values_list("materia__nombre", "docente"))
+        self.assertEqual(set(asign), {"Dimensión Cognitiva", "Lengua Inglesa", "Construyen su identidad", "Son comunicadores activos"})
+        self.assertEqual(set(asign.values()), {self.prof.pk})  # sin docente elegido: quedan con la directora
+
+    def test_quitar_un_proposito_con_calificaciones_no_lo_borra(self):
+        CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e3, periodo=self.p2, valor="LOGRADO")
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        self.client.post(reverse("admin:academico_curso_change", args=[self.curso.pk]), {
+            "anio": self.anio.pk, "nombre": self.curso.nombre, "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A",
+            "director": self.prof.pk, "propositos": [self.cog.pk]})
+        self.assertTrue(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())
+
+
+class ExportarEvidenciasTest(Base):
+    def test_excel_con_una_columna_por_evidencia(self):
+        from io import BytesIO
+        from openpyxl import load_workbook
+        CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e1, periodo=self.p2, valor="LOGRADO")
+        CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e2, periodo=self.p2, valor="EN_PROCESO")
+        self.entrar("sec")
+        r = self.client.post(reverse("exportar"), {"tipo": "evidencias", "alcance": f"p:{self.p2.pk}", "curso": self.curso.pk})
+        hoja = load_workbook(BytesIO(r.content)).active
+        filas = list(hoja.values)
+        self.assertIn("Dimensión Cognitiva · Cuenta hasta 100", filas[0])
+        ana = next(f for f in filas if f[2] == "Ana")
+        self.assertEqual(ana[4:], ("Logrado", "En proceso", None, 1, 1))
