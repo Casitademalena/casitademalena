@@ -42,7 +42,7 @@ variable para volver a tu base real. `python manage.py cargar_demo --por-curso 2
   (y escribir propósitos nuevos, uno por línea).
 - El **director(a) de grupo** ve en cada niño todos los propósitos y evidencias del curso, aunque no los tenga asignados
   y aunque aún no estén calificados, antes de firmar y enviar. Solo califica los suyos.
-- El encabezado del boletín cita: «Resolución de Funcionamiento No. N. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca» (se cambia en `academico/models.py`, `NORMA_BOLETIN`). Los certificados siguen mostrando la resolución de «Datos del colegio».
+- El encabezado del boletín cita: «Resolución de Funcionamiento No. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca» (se cambia en `academico/models.py`, `NORMA_BOLETIN`). Los certificados siguen mostrando la resolución de «Datos del colegio».
 - Se retiraron los módulos de **notas parciales** («Notas parciales» de las familias, «Calificar un curso» y
   «Ver notas parciales» del panel).
 
