@@ -8,7 +8,7 @@ from cuentas.models import Usuario
 from cuentas.pruebas import humano
 from mensajes.servicio import correos_familia
 
-from .models import Estudiante, Matricula, Nota, Vinculo
+from .models import CalificacionEvidencia, Estudiante, Matricula, Vinculo
 from .tests_nuevos import Base
 
 DATOS_ANA = {"tipo_documento": "TI", "documento": "1", "nombres": "Ana", "apellidos": "Uno", "fecha_nacimiento": "2020-01-01"}
@@ -35,7 +35,7 @@ class EstudianteInactivoTest(Base):
             o.refresh_from_db()
 
     def test_desmarcar_activo_cierra_la_cuenta_sin_borrar_nada(self):
-        Nota.objects.create(matricula=self.m_ana, materia=self.cog, periodo=self.p1, valor=95)
+        CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e1, periodo=self.p1, valor="LOGRADO")
         r = self.guardar_ana(activo=False)
         self.assertContains(r, "Se cerraron 1 cuenta(s) de acudientes")
         self.recargar(self.ana, self.papa, self.mama)
@@ -44,7 +44,7 @@ class EstudianteInactivoTest(Base):
         self.assertTrue(self.papa.desactivada_por_salida)
         self.assertTrue(self.mama.is_active)  # la mamá de otro niño no se toca
         self.assertTrue(Matricula.objects.filter(pk=self.m_ana.pk).exists())
-        self.assertEqual(Nota.objects.filter(matricula=self.m_ana).count(), 1)
+        self.assertEqual(CalificacionEvidencia.objects.filter(matricula=self.m_ana).count(), 1)
         self.assertTrue(Vinculo.objects.filter(acudiente=self.papa, estudiante=self.ana, activo=True).exists())
 
     def test_el_papa_ya_no_puede_entrar(self):

@@ -36,11 +36,7 @@
 </section>
 {% if sin_firma and puede_firmar or sin_firma and puede_aprobar %}<p class="ayuda">Aún no has subido tu firma: <a href="{% url 'g_mi_firma' %}">súbela aquí</a> para que se ponga sola.</p>{% endif %}
 {% if not puede_editar %}<div class="aviso"><strong>Solo lectura.</strong> {% if periodo.cerrado %}El periodo está cerrado.{% else %}El boletín ya fue firmado y enviado; si hay que corregir, la administración lo devuelve.{% endif %}</div>{% endif %}
-{% if formato_anterior %}
-<div class="aviso"><strong>Este boletín se diligenció con el formato anterior</strong> (dimensiones y logros con valoración de 0 a 100) y se conserva tal como quedó. <a href="{% url 'g_imprimir_boletines' curso.pk %}?periodo={{ periodo.pk }}&matricula={{ matricula.pk }}" target="_blank">Ver boletín</a></div>
-{% else %}
 <p class="ayuda">Marca cada evidencia de aprendizaje como <strong>Logrado</strong> o <strong>En proceso</strong>. El propósito no se califica: es la guía para valorar sus evidencias.{% if ve_todo %} Como directora o director del curso ves todos los propósitos; los de otros docentes son solo de consulta.{% endif %}</p>
-{% endif %}
 <form method="post" id="form-calificar">{% csrf_token %}
   <input type="hidden" name="periodo" value="{{ periodo.pk }}">
   {% for b in bloques %}
@@ -65,7 +61,7 @@
     </div>
   </section>
   {% empty %}
-  {% if not formato_anterior %}<div class="vacio"><strong>No tienes propósitos asignados en este curso.</strong><br>La secretaría los asigna en «Docentes».</div>{% endif %}
+  <div class="vacio"><strong>No tienes propósitos asignados en este curso.</strong><br>La secretaría los asigna en «Docentes».</div>
   {% endfor %}
   <section class="bloque">
     <div class="bloque-cab"><h3>Observaciones del boletín</h3><small>{% if puede_observar %}Las escribe el director de grupo o la secretaría{% else %}Solo el director de grupo o la secretaría las editan{% endif %}</small></div>

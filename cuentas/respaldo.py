@@ -189,22 +189,15 @@ def _num(valor):
 
 def _hoja_estudiantes(hoja, fuente, fondo):
     """
-    Una fila por matrícula (el niño se repite si estuvo en varios años), con su acudiente, las evidencias logradas
-    de cada propósito por periodo («3 de 5») y, si las hay, las notas numéricas del formato anterior.
+    Una fila por matrícula (el niño se repite si estuvo en varios años), con su acudiente y las evidencias logradas
+    de cada propósito por periodo («3 de 5»).
     """
-    from academico.boletin import media
-    from academico.models import CalificacionEvidencia, EvidenciaAprendizaje, Nota, Periodo, Vinculo
+    from academico.models import CalificacionEvidencia, EvidenciaAprendizaje, Periodo, Vinculo
 
     matriculas = _matriculas_ordenadas()
     vinculos = {}
     for v in Vinculo.objects.select_related("acudiente").order_by("-activo", "-es_principal", "id"):
         vinculos.setdefault(v.estudiante_id, []).append(v)
-    notas = {}
-    materias = {}
-    for n in Nota.objects.select_related("materia", "periodo").iterator(chunk_size=2000):
-        notas.setdefault(n.matricula_id, {}).setdefault(n.materia_id, {})[n.periodo.numero] = n.valor
-        materias[n.materia_id] = n.materia
-    materias = sorted(materias.values(), key=lambda m: (m.orden, m.nombre))
     numeros = sorted(set(Periodo.objects.values_list("numero", flat=True)))
     # Evidencias: total por curso y propósito, y logradas por matrícula, propósito y periodo.
     total_ev, propositos = {}, {}
@@ -227,10 +220,6 @@ def _hoja_estudiantes(hoja, fuente, fondo):
     anchos = [7, 12, 16, 12, 20, 20, 14, 13, 12, 28, 10, 13, 14, 28, 34]
     for prop in propositos:
         encabezados += [f"{prop.nombre} · P{p} (logradas)" for p in numeros]
-    for mat in materias:
-        encabezados += [f"{mat.nombre} · P{p}" for p in numeros] + [f"{mat.nombre} · Final"]
-    if materias:
-        encabezados += [f"Promedio P{p}" for p in numeros] + ["Promedio final"]
     _encabezados(hoja, encabezados, fuente, fondo, anchos)
 
     for m in matriculas:
@@ -252,20 +241,6 @@ def _hoja_estudiantes(hoja, fuente, fondo):
             for p in numeros:
                 par = logradas.get((m.pk, prop.pk, p))
                 fila.append(f"{par[0]} de {total_ev.get((m.curso_id, prop.pk), par[1])}" if par else None)
-        propias = notas.get(m.pk, {})
-        por_periodo, finales = {p: [] for p in numeros}, []
-        for mat in materias:
-            valores = propias.get(mat.pk, {})
-            for p in numeros:
-                fila.append(_num(valores.get(p)))
-                if valores.get(p) is not None:
-                    por_periodo[p].append(valores[p])
-            final = media(list(valores.values()))  # el mismo cálculo de la exportación de notas
-            fila.append(_num(final))
-            if final is not None:
-                finales.append(final)
-        if materias:
-            fila += [_num(media(por_periodo[p])) for p in numeros] + [_num(media(finales))]
         hoja.append(fila)
     return len(matriculas)
 

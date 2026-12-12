@@ -56,7 +56,9 @@ class RespaldoTests(TestCase):
         self.assertNotIn("Sesiones", wb.sheetnames)
 
     def test_hojas_de_estudiantes_y_pensiones_van_primero(self):
-        from academico.models import AnioLectivo, Curso, Grado, Materia, Matricula, Nota, Periodo, Vinculo
+        from academico.models import (
+            AnioLectivo, CalificacionEvidencia, Curso, EvidenciaAprendizaje, Grado, Materia, Matricula, Periodo, Vinculo,
+        )
         from pagos.models import Pago
 
         padre = get_user_model().objects.create_user("padre", first_name="Juan", last_name="Pérez",
@@ -65,14 +67,15 @@ class RespaldoTests(TestCase):
         materia = Materia.objects.create(nombre="Dimensión Cognitiva")
         grado = Grado.objects.create(nombre="Jardín", orden=3)
         filas = []
-        for anio_n, valores in (("2025", (80, 90)), ("2026", (70, None))):
+        for anio_n, valores in (("2025", (("LOGRADO", "EN_PROCESO"), ("LOGRADO", "LOGRADO"))), ("2026", (("EN_PROCESO",), None))):
             anio = AnioLectivo.objects.create(nombre=anio_n)
             curso = Curso.objects.create(anio=anio, nombre=f"Jardín {anio_n}", grado=grado)
+            evs = [EvidenciaAprendizaje.objects.create(curso=curso, materia=materia, texto=f"Evidencia {i}") for i in (1, 2)]
             m = Matricula.objects.create(estudiante=self.e, curso=curso)
-            for numero, valor in enumerate(valores, start=1):
+            for numero, periodo_valores in enumerate(valores, start=1):
                 p = Periodo.objects.create(anio=anio, numero=numero, nombre=f"P{numero}")
-                if valor is not None:
-                    Nota.objects.create(matricula=m, materia=materia, periodo=p, valor=valor)
+                for ev, valor in zip(evs, periodo_valores or ()):
+                    CalificacionEvidencia.objects.create(matricula=m, evidencia=ev, periodo=p, valor=valor)
             filas.append(m)
         Pago.objects.create(matricula=filas[1], mes=2)
 
@@ -85,9 +88,10 @@ class RespaldoTests(TestCase):
         enc = filas_est[0]
         datos = [dict(zip(enc, f)) for f in filas_est[1:]]
         self.assertEqual([d["Año"] for d in datos], ["2026", "2025"])  # el mismo niño, una fila por año
-        self.assertEqual(datos[1]["Dimensión Cognitiva · P1"], 80)
-        self.assertEqual(datos[1]["Dimensión Cognitiva · Final"], 85)
-        self.assertEqual(datos[0]["Dimensión Cognitiva · Final"], 70)
+        self.assertEqual(datos[1]["Dimensión Cognitiva · P1 (logradas)"], "1 de 2")
+        self.assertEqual(datos[1]["Dimensión Cognitiva · P2 (logradas)"], "2 de 2")
+        self.assertEqual(datos[0]["Dimensión Cognitiva · P1 (logradas)"], "0 de 2")
+        self.assertIsNone(datos[0]["Dimensión Cognitiva · P2 (logradas)"])
         self.assertEqual(datos[0]["Acudiente principal"], "Juan Pérez")
         self.assertEqual(datos[0]["Grado"], "Jardín")
 

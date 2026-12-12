@@ -31,7 +31,7 @@
   <a class="fila-est" href="{% url 'g_calificar_estudiante' curso.pk f.matricula.pk %}?periodo={{ periodo.pk }}">
     {% include "partials/avatar.html" with e=f.matricula.estudiante size="sm" %}
     <div class="nombre">{{ f.matricula.estudiante.apellidos }} {{ f.matricula.estudiante.nombres }}</div>
-    {% if f.anterior %}<span class="progreso listo">Formato anterior</span>{% else %}<span class="progreso{% if f.total and f.hechas >= f.total %} listo{% endif %}">{{ f.hechas }} de {{ f.total }} evidencias</span>{% endif %}
+    <span class="progreso{% if f.total and f.hechas >= f.total %} listo{% endif %}">{{ f.hechas }} de {{ f.total }} evidencias</span>
     <span class="estado-chip {{ f.informe.estado }}">{{ f.informe.get_estado_display }}</span>
   </a>
   {% empty %}

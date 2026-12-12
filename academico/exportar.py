@@ -11,9 +11,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 
-from .boletin import media as promedio
 from .models import (
-    AnioLectivo, CalificacionEvidencia, Curso, EvidenciaAprendizaje, ExportacionLog, Matricula, Nota, Periodo, Vinculo,
+    AnioLectivo, CalificacionEvidencia, Curso, EvidenciaAprendizaje, ExportacionLog, Matricula, Periodo, Vinculo,
 )
 
 
@@ -21,7 +20,6 @@ class ExportarForm(forms.Form):
     TIPOS = [
         ("listado", "Listado de estudiantes matriculados (con acudiente principal)"),
         ("evidencias", "Evidencias de aprendizaje (Logrado / En proceso, una columna por evidencia)"),
-        ("notas", "Notas numéricas del formato anterior (una columna por dimensión)"),
     ]
     tipo = forms.ChoiceField(choices=TIPOS, widget=forms.RadioSelect, initial="listado", label="¿Qué quieres exportar?")
     alcance = forms.ChoiceField(label="Periodo académico")
@@ -113,42 +111,6 @@ def _listado(anio, periodo, curso):
     return encabezados, filas
 
 
-def _notas(anio, periodo, curso):
-    matriculas = list(_matriculas(anio, curso))
-    notas = Nota.objects.filter(matricula__in=matriculas).select_related("materia", "periodo")
-    if periodo:
-        notas = notas.filter(periodo=periodo)
-    notas = list(notas)
-    materias = sorted({n.materia for n in notas}, key=lambda x: x.nombre)
-    periodos = [periodo] if periodo else sorted({n.periodo for n in notas}, key=lambda p: p.numero)
-    tabla = {}
-    for n in notas:
-        tabla.setdefault(n.matricula_id, {}).setdefault(n.materia_id, {})[n.periodo_id] = n.valor
-    encabezados = ["Curso", "Apellidos", "Nombres", "Documento"]
-    for mat in materias:
-        if periodo:
-            encabezados.append(mat.nombre)
-        else:
-            encabezados += [f"{mat.nombre} · P{p.numero}" for p in periodos] + [f"{mat.nombre} · Definitiva"]
-    encabezados.append("Promedio" if periodo else "Promedio general")
-    filas = []
-    for m in matriculas:
-        fila = [m.curso.nombre, m.estudiante.apellidos, m.estudiante.nombres, m.estudiante.documento]
-        finales = []
-        for mat in materias:
-            por_periodo = tabla.get(m.pk, {}).get(mat.pk, {})
-            valores = [por_periodo.get(p.pk) for p in periodos]
-            definitiva = promedio([v for v in valores if v is not None])  # mismo redondeo que ve el acudiente
-            celdas = [float(v) if v is not None else None for v in valores]
-            fila += celdas if periodo else celdas + [float(definitiva) if definitiva is not None else None]
-            if definitiva is not None:
-                finales.append(definitiva)
-        general = promedio(finales)
-        fila.append(float(general) if general is not None else None)
-        filas.append(fila)
-    return encabezados, filas
-
-
 def _evidencias(anio, periodo, curso):
     """Una fila por niño y una columna por evidencia (agrupadas por propósito). Año completo: una columna por periodo."""
     matriculas = list(_matriculas(anio, curso))
@@ -185,7 +147,7 @@ def _evidencias(anio, periodo, curso):
     return encabezados, filas
 
 
-GENERADORES = {"listado": (_listado, "Listado"), "evidencias": (_evidencias, "Evidencias"), "notas": (_notas, "Notas")}
+GENERADORES = {"listado": (_listado, "Listado"), "evidencias": (_evidencias, "Evidencias")}
 
 
 @staff_member_required

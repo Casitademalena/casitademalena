@@ -36,28 +36,32 @@ variable para volver a tu base real. `python manage.py cargar_demo --por-curso 2
 
 - Los boletines ya no se organizan por **dimensiones y logros** sino por **propósitos** con sus **evidencias de aprendizaje**.
   Cada evidencia se califica **Logrado** o **En proceso** (sin notas numéricas). El propósito no se califica.
-- La **rectoría o la secretaría** crean los propósitos y todas las evidencias que necesiten en
-  Panel → Boletines → curso → **Propósitos y evidencias** (uno nuevo con sus evidencias, una por línea; copiar de otro curso).
-  Al crear o editar un curso en «Cursos y periodos» se le pueden marcar **varios propósitos** de una vez
-  (y escribir propósitos nuevos, uno por línea).
+- Las **evidencias son parte del propósito** y la **rectoría o la secretaría** las crean en el mismo formulario, con las
+  que necesiten:
+  - **Propósitos** (admin) → *Añadir propósito*: nombre, cursos donde se evalúa, evidencias (una por línea) y docente
+    que lo califica. Las evidencias que ya existen se ven y se editan en la tabla de abajo.
+  - **Cursos** (admin) → al crear o editar un curso: se marcan **varios propósitos**; en «Propósitos nuevos» se escribe
+    el propósito y debajo sus evidencias con guion (`- …`); y en la tabla «Evidencias de aprendizaje del curso» se
+    agregan evidencias a cualquier propósito.
+  - Panel → Boletines → curso → **Propósitos y evidencias**: lo mismo desde el panel, y copiar de otro curso.
+  - Una evidencia que ya tiene calificaciones no se puede borrar (el boletín la necesita).
 - El **director(a) de grupo** ve en cada niño todos los propósitos y evidencias del curso, aunque no los tenga asignados
   y aunque aún no estén calificados, antes de firmar y enviar. Solo califica los suyos.
 - El encabezado del boletín cita: «Resolución de Funcionamiento No. 17776 de 2000; Resolución No. 4645 de 2018 y Resolución No. 1679 de 2026. Secretaría de Educación de Floridablanca» (se cambia en `academico/models.py`, `NORMA_BOLETIN`). Los certificados siguen mostrando la resolución de «Datos del colegio».
 - Se retiraron los módulos de **notas parciales** («Notas parciales» de las familias, «Calificar un curso» y
   «Ver notas parciales» del panel).
 
-Qué pasa con los datos al actualizar (`python manage.py migrate` solo **agrega** dos tablas; no borra nada):
-- Los boletines que ya se llenaron con logros y valoraciones de 0 a 100 se siguen viendo e imprimiendo igual que antes
-  («formato anterior»), también en «Años anteriores». Esas valoraciones quedan de solo consulta.
-- Las notas parciales que existían quedan guardadas en la base y en la copia de seguridad diaria, pero ya no se ven
-  en ninguna pantalla.
-- Antes de publicar, saca una copia (Railway → «copia-diaria» → *Run now*).
+Qué pasa con los datos al actualizar: `python manage.py migrate` **borra las tablas del formato anterior** (notas
+numéricas, logros, calificaciones de logros, notas parciales y su historial). Ya no existe el «formato anterior» del boletín.
+Antes de publicar, saca una copia (Railway → «copia-diaria» → *Run now*).
 
-**Empezar de cero con datos de prueba nuevos** (borra todas las notas y boletines, también los del formato anterior y
-las notas parciales, y carga calificaciones de demostración por evidencias para los niños que ya están):
-`python manage.py reiniciar_boletines --confirmar`. En Railway: agrega la variable `REINICIAR_BOLETINES=1` y vuelve a
-desplegar; corre una sola vez (solo mientras queden datos del formato anterior), luego quita la variable.
-No toca estudiantes, acudientes, docentes, cursos, propósitos, asistencia, pagos, mensajes ni certificados.
+**Demo nuevo para los niños que ya están** (borra todos los boletines y calificaciones, y las dimensiones viejas;
+deja los 3 propósitos del preescolar con sus evidencias, calificaciones Logrado / En proceso y boletines aprobados
+en los periodos ya cerrados): `python manage.py reiniciar_boletines --confirmar`. En Railway: agrega la variable
+`REINICIAR_BOLETINES=1` y vuelve a desplegar; corre **una sola vez** (queda anotado en la configuración del colegio, así
+que un nuevo despliegue no borra lo que califiquen los docentes). Luego quita la variable.
+Las tareas que estaban en una dimensión vieja pasan al propósito más parecido.
+No toca estudiantes, acudientes, docentes, cursos, asistencia, pagos, mensajes ni certificados.
 
 ## Actualizar a la versión 7 (desde la v4, v3, v2 o v1)
 
@@ -86,8 +90,6 @@ Reemplaza la carpeta del proyecto **conservando tu archivo `db.sqlite3`** y ejec
 pip install -r requirements.txt
 python manage.py migrate                 # convierte los datos; no borra nada
 python manage.py crear_grupos            # permisos de los módulos nuevos
-python manage.py limpiar_demo_anterior   # opcional: muestra qué quitaría de la demo vieja de primaria
-python manage.py limpiar_demo_anterior --confirmar   # solo si el resumen está bien
 python manage.py cargar_demo             # opcional: datos de ejemplo de preescolar
 ```
 
@@ -97,10 +99,8 @@ Qué hace `migrate` con lo que ya tenías:
 - Los boletines de periodos que ya estaban «publicados» quedan **aprobados**, para que las familias los sigan viendo.
 - Las notas en escala 1.0–5.0 (versión 1) pasan a 0–100.
 
-`limpiar_demo_anterior` solo toca los cursos Quinto A, Sexto A y Sexto B, las materias Matemáticas, Lengua Castellana,
-Ciencias Naturales, Inglés y Sociales y los grados Cuarto a Séptimo (lo que creaba la demo de la versión 1).
 Para empezar de cero con la demo, también puedes borrar `db.sqlite3` y correr `migrate` y `cargar_demo`.
-Si quieres conservar una dimensión vieja pero que no aparezca al asignar docentes, desmárcala como «activa» en Propósitos.
+Si quieres conservar un propósito pero que no aparezca al crear cursos ni al asignar docentes, desmárcalo como «activo» en Propósitos.
 
 ## Cuando un niño sale del colegio
 
@@ -218,7 +218,7 @@ todos sus propósitos con el docente que los califica.
 ## Pruebas automáticas
 
 ```bash
-python manage.py test        # 172 pruebas, incluidas las de ataques, simultaneidad y rendimiento
+python manage.py test        # 175 pruebas, incluidas las de ataques, simultaneidad y rendimiento
 ```
 
 ## Publicar en Railway
@@ -254,8 +254,7 @@ Cada noche la plataforma saca una copia de **todos los datos** y la deja en una 
 
 - `copia_AAAA-MM-DD.xlsx`: un Excel para mirar. Las dos primeras hojas son:
   - **Estudiantes por año**: una fila por niño y año (si estuvo varios años, aparece una vez por año), con su grado,
-    curso, datos, acudiente principal (y los demás) y, por propósito y periodo, las evidencias logradas («3 de 5»);
-    si hay boletines del formato anterior, también sus notas numéricas.
+    curso, datos, acudiente principal (y los demás) y, por propósito y periodo, las evidencias logradas («3 de 5»).
   - **Pensiones**: una fila por niño y año, con los meses en columnas: «Pagado» (verde), «No pagado» (rojo),
     «Exento» o vacío si ese mes no se cobra.
 

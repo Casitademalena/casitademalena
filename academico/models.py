@@ -1,9 +1,7 @@
-from decimal import ROUND_HALF_UP, Decimal
 import uuid
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.utils import timezone
 
@@ -26,7 +24,7 @@ class AnioLectivo(models.Model):
 
 
 class Grado(models.Model):
-    """Nivel (Párvulos, Prejardín, Jardín, Transición). Define los logros y sugiere el grado siguiente."""
+    """Nivel (Párvulos, Prejardín, Jardín, Transición). Agrupa los cursos y sugiere el grado siguiente."""
 
     nombre = models.CharField(max_length=40, unique=True, help_text="Ej: Transición")
     orden = models.PositiveSmallIntegerField(help_text="1 = primero, 2 = segundo... Define cuál es el grado siguiente.")
@@ -58,7 +56,7 @@ class Curso(models.Model):
     nombre = models.CharField(max_length=40, help_text="Ej: Transición A")
     grado = models.ForeignKey(
         Grado, null=True, blank=True, on_delete=models.SET_NULL, related_name="cursos",
-        help_text="Necesario para los logros del boletín.",
+        help_text="Nivel del curso (Párvulos, Prejardín, Jardín, Transición).",
     )
     jornada = models.CharField(max_length=6, choices=Jornada.choices, default=Jornada.MANANA)
     sede = models.CharField(max_length=40, default="Sede A")
@@ -83,10 +81,10 @@ class Materia(models.Model):
     El nombre interno «Materia» se conserva para no tocar las tablas ni los datos ya guardados.
     """
 
-    nombre = models.CharField(max_length=80, unique=True)
+    nombre = models.CharField(max_length=255, unique=True)
     orden = models.PositiveSmallIntegerField(default=0, help_text="Orden en que aparece en el boletín.")
     activa = models.BooleanField(
-        default=True, help_text="Desmárcala para ocultarla al asignar docentes (no borra notas antiguas)."
+        default=True, help_text="Desmárcalo para ocultarlo al crear cursos y asignar docentes (no borra evidencias ni calificaciones)."
     )
 
     class Meta:
@@ -274,146 +272,6 @@ class Vinculo(models.Model):
         return f"{self.acudiente} → {self.estudiante} ({self.get_parentesco_display()})"
 
 
-# Escala de valoración del colegio (la misma del boletín impreso).
-# (desde, nombre, letra). Ajústala aquí si el SIEE cambia.
-ESCALA = [
-    (Decimal("97"), "Excelente", "A+"),
-    (Decimal("90"), "Sobresaliente", "A"),
-    (Decimal("80"), "Bueno", "B"),
-    (Decimal("65"), "Aceptable", "C"),
-    (Decimal("0"), "Deficiente", "D"),
-]
-VALOR_MIN, VALOR_MAX = Decimal("0"), Decimal("100")
-
-
-def _nivel(valor):
-    if valor is None:
-        return None
-    valor = Decimal(valor)
-    for desde, nombre, letra in ESCALA:
-        if valor >= desde:
-            return nombre, letra
-    return ESCALA[-1][1], ESCALA[-1][2]
-
-
-def desempeno(valor):
-    """Nombre del desempeño: Excelente, Sobresaliente, Bueno, Aceptable o Deficiente."""
-    n = _nivel(valor)
-    return n[0] if n else ""
-
-
-def letra(valor):
-    """Letra del desempeño: A+, A, B, C o D."""
-    n = _nivel(valor)
-    return n[1] if n else ""
-
-
-def texto_escala():
-    partes, tope = [], None
-    for desde, nombre, _ in ESCALA:
-        hasta = "100" if tope is None else f"{tope - Decimal('0.01')}"
-        partes.append(f"{nombre} ({desde} - {hasta})")
-        tope = desde
-    return " - ".join(partes)
-
-
-VALIDADORES_VALOR = [MinValueValidator(VALOR_MIN), MaxValueValidator(VALOR_MAX)]
-
-
-class Nota(models.Model):
-    """
-    FORMATO ANTERIOR del boletín (dimensiones con valoración de 0 a 100). Ya no se crean notas nuevas: se conservan
-    para que los boletines ya emitidos se sigan viendo e imprimiendo tal como salieron.
-    """
-
-    matricula = models.ForeignKey(Matricula, on_delete=models.PROTECT, related_name="notas")
-    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="notas")
-    periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="notas")
-    valor = models.DecimalField(
-        max_digits=5, decimal_places=2, validators=VALIDADORES_VALOR,
-        help_text="De 0 a 100. Si la dimensión tiene logros, se calcula sola con el promedio ponderado.",
-    )
-    observacion = models.TextField("observación", blank=True)
-    actualizada = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = "valoración numérica (formato anterior)"
-        verbose_name_plural = "valoraciones numéricas (formato anterior)"
-        ordering = ["periodo", "materia"]
-        constraints = [models.UniqueConstraint(fields=["matricula", "materia", "periodo"], name="nota_unica")]
-
-    @property
-    def desempeno(self):
-        return desempeno(self.valor)
-
-    @property
-    def letra(self):
-        return letra(self.valor)
-
-    def clean(self):
-        if self.matricula_id and self.periodo_id and self.matricula.curso.anio_id != self.periodo.anio_id:
-            raise ValidationError("El periodo no corresponde al año lectivo de la matrícula.")
-
-    @classmethod
-    def recalcular(cls, matricula, materia, periodo, usuario=None):
-        """Valor de la dimensión = promedio ponderado de los logros calificados. Devuelve la nota o None."""
-        calif = list(
-            CalificacionLogro.objects.filter(matricula=matricula, logro__materia=materia, periodo=periodo)
-            .select_related("logro")
-        )
-        if not calif:
-            cls.objects.filter(matricula=matricula, materia=materia, periodo=periodo).delete()
-            return None
-        peso = sum(c.logro.porcentaje for c in calif)
-        if peso:
-            valor = sum(c.valor * c.logro.porcentaje for c in calif) / peso
-        else:
-            valor = sum(c.valor for c in calif) / len(calif)
-        valor = valor.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        nota = cls.objects.filter(matricula=matricula, materia=materia, periodo=periodo).first() or cls(
-            matricula=matricula, materia=materia, periodo=periodo
-        )
-        if nota.pk and nota.valor == valor:
-            return nota
-        nota.valor = valor
-        nota._usuario = usuario
-        nota.save()
-        return nota
-
-    def save(self, *args, **kwargs):
-        """Guarda y deja huella en el historial cada vez que el valor cambia."""
-        usuario = getattr(self, "_usuario", None)
-        anterior = None
-        if self.pk:
-            anterior = Nota.objects.filter(pk=self.pk).values_list("valor", flat=True).first()
-        super().save(*args, **kwargs)
-        if anterior is None or anterior != self.valor:
-            HistorialNota.objects.create(
-                nota=self, valor_anterior=anterior, valor_nuevo=self.valor, usuario=usuario
-            )
-
-    def __str__(self):
-        return f"{self.matricula.estudiante} · {self.materia} · {self.periodo.numero}: {self.valor}"
-
-
-class HistorialNota(models.Model):
-    """Registro inmutable de cada cambio de nota: quién, cuándo, de qué a qué."""
-
-    nota = models.ForeignKey(Nota, on_delete=models.PROTECT, related_name="historial")
-    valor_anterior = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
-    valor_nuevo = models.DecimalField(max_digits=5, decimal_places=2)
-    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+")
-    fecha = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name = "historial de nota"
-        verbose_name_plural = "historial de notas"
-        ordering = ["-fecha"]
-
-    def __str__(self):
-        return f"{self.nota_id}: {self.valor_anterior} → {self.valor_nuevo}"
-
-
 class ExportacionLog(models.Model):
     """Registro de cada exportación a Excel: quién sacó datos de menores, cuáles y cuándo."""
 
@@ -452,11 +310,12 @@ class ConfiguracionColegio(models.Model):
     ciudad = models.CharField(max_length=80, blank=True, default="Floridablanca, Santander")
     telefono = models.CharField("teléfono", max_length=60, blank=True)
     rector = models.CharField("rector(a)", max_length=120, blank=True, help_text="Firma boletines y certificados.")
-    mostrar_puesto = models.BooleanField(
-        "mostrar puesto en el curso", default=False, help_text="Si se marca, el boletín indica el puesto del estudiante."
-    )
     logo_datos = models.BinaryField(null=True, blank=True, editable=False)
     logo_actualizado = models.DateTimeField(null=True, blank=True, editable=False)
+    demo_boletines = models.DateTimeField(
+        null=True, blank=True, editable=False,
+        help_text="Cuándo se reiniciaron las notas y boletines de prueba (reiniciar_boletines). Evita repetirlo.",
+    )
 
     class Meta:
         verbose_name = "configuración del colegio"
@@ -490,60 +349,11 @@ class FotoEstudiante(models.Model):
 
 
 # ======================================================================
-#  Notas parciales
-# ======================================================================
-class NotaParcial(models.Model):
-    """
-    RETIRADO: el módulo de notas parciales ya no existe en la plataforma. La tabla se conserva (no se ve en
-    ninguna pantalla) para no borrar datos sin aviso; sigue entrando en la copia de seguridad.
-    """
-
-    class Tipo(models.TextChoices):
-        ACTIVIDAD = "ACTIVIDAD", "Actividad"
-        EVALUACION = "EVALUACION", "Evaluación"
-        TRABAJO = "TRABAJO", "Trabajo"
-        QUIZ = "QUIZ", "Quiz"
-        INVESTIGACION = "INVESTIGACION", "Investigación"
-        CLASE_VIRTUAL = "CLASE_VIRTUAL", "Clase virtual"
-        PREGUNTA = "PREGUNTA", "Pregunta"
-        TALLER = "TALLER", "Taller"
-
-    matricula = models.ForeignKey(Matricula, on_delete=models.PROTECT, related_name="parciales")
-    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="parciales")
-    periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="parciales")
-    tipo = models.CharField(max_length=15, choices=Tipo.choices, default=Tipo.ACTIVIDAD)
-    titulo = models.CharField("descripción corta", max_length=120, blank=True, help_text="Ej: Taller de fracciones")
-    fecha = models.DateField(default=timezone.localdate)
-    valor = models.DecimalField(max_digits=5, decimal_places=2, validators=VALIDADORES_VALOR, help_text="De 0 a 100")
-    observacion = models.CharField("comentario", max_length=250, blank=True)
-    registrada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", editable=False
-    )
-    creada = models.DateTimeField(auto_now_add=True)
-
-    class Meta:
-        verbose_name = "nota parcial"
-        verbose_name_plural = "notas parciales"
-        ordering = ["-fecha", "-id"]
-
-    @property
-    def desempeno(self):
-        return desempeno(self.valor)
-
-    def clean(self):
-        if self.matricula_id and self.periodo_id and self.matricula.curso.anio_id != self.periodo.anio_id:
-            raise ValidationError("El periodo no corresponde al año lectivo de la matrícula.")
-
-    def __str__(self):
-        return f"{self.matricula.estudiante} · {self.materia} · {self.get_tipo_display()}: {self.valor}"
-
-
-# ======================================================================
 #  Tareas y actividades (calendario)
 # ======================================================================
 class Tarea(models.Model):
     curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="tareas")
-    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="tareas")
+    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="tareas", verbose_name="propósito")
     titulo = models.CharField(max_length=120)
     descripcion = models.TextField("instrucciones", blank=True)
     fecha_entrega = models.DateField("fecha de entrega")
@@ -665,79 +475,6 @@ class Prematricula(models.Model):
 
     def __str__(self):
         return f"{self.estudiante} → {self.anio} ({self.get_estado_display()})"
-
-
-# ======================================================================
-#  Logros del boletín descriptivo
-# ======================================================================
-class Logro(models.Model):
-    """
-    FORMATO ANTERIOR (reemplazado por EvidenciaAprendizaje). Se conserva solo para mostrar los boletines ya emitidos.
-    Lo que se evalúa en una dimensión de un curso durante TODO el año (el mismo logro en los 4 periodos).
-    Cada logro tiene un porcentaje y una descripción sugerida por nivel de desempeño.
-    Se copian de un curso a otro o al año siguiente.
-    """
-
-    curso = models.ForeignKey(Curso, on_delete=models.CASCADE, related_name="logros")
-    materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="logros", verbose_name="dimensión o área")
-    texto = models.CharField("logro", max_length=255)
-    porcentaje = models.DecimalField(
-        max_digits=5, decimal_places=2, default=Decimal("20"),
-        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
-    )
-    orden = models.PositiveSmallIntegerField(default=0)
-    desc_excelente = models.TextField("descripción si es Excelente", blank=True)
-    desc_sobresaliente = models.TextField("descripción si es Sobresaliente", blank=True)
-    desc_bueno = models.TextField("descripción si es Bueno", blank=True)
-    desc_aceptable = models.TextField("descripción si es Aceptable", blank=True)
-    desc_deficiente = models.TextField("descripción si es Deficiente", blank=True)
-
-    CAMPOS_COPIA = ("texto", "porcentaje", "orden", "desc_excelente", "desc_sobresaliente", "desc_bueno",
-                    "desc_aceptable", "desc_deficiente")
-
-    class Meta:
-        verbose_name = "logro (formato anterior)"
-        verbose_name_plural = "logros (formato anterior)"
-        ordering = ["curso", "materia", "orden", "id"]
-
-    def descripcion_sugerida(self, valor):
-        nombre = desempeno(valor)
-        campo = {
-            "Excelente": self.desc_excelente, "Sobresaliente": self.desc_sobresaliente, "Bueno": self.desc_bueno,
-            "Aceptable": self.desc_aceptable, "Deficiente": self.desc_deficiente,
-        }.get(nombre, "")
-        # Si no hay texto para ese nivel, usa el más cercano que exista.
-        return campo or self.desc_excelente or self.desc_sobresaliente or self.desc_bueno or ""
-
-    def copiar_a(self, curso):
-        return Logro.objects.create(curso=curso, materia=self.materia, **{c: getattr(self, c) for c in self.CAMPOS_COPIA})
-
-    def __str__(self):
-        return f"{self.curso} · {self.materia}: {self.texto}"
-
-
-class CalificacionLogro(models.Model):
-    matricula = models.ForeignKey(Matricula, on_delete=models.PROTECT, related_name="calificaciones")
-    logro = models.ForeignKey(Logro, on_delete=models.PROTECT, related_name="calificaciones")
-    periodo = models.ForeignKey(Periodo, on_delete=models.PROTECT, related_name="calificaciones")
-    valor = models.DecimalField(max_digits=5, decimal_places=2, validators=VALIDADORES_VALOR)
-    descripcion = models.TextField("descripción", blank=True)
-    registrada_por = models.ForeignKey(
-        settings.AUTH_USER_MODEL, null=True, on_delete=models.SET_NULL, related_name="+", editable=False
-    )
-    actualizada = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        verbose_name = "calificación de logro (formato anterior)"
-        verbose_name_plural = "calificaciones de logros (formato anterior)"
-        constraints = [models.UniqueConstraint(fields=["matricula", "logro", "periodo"], name="calificacion_logro_periodo_unica")]
-
-    @property
-    def desempeno(self):
-        return desempeno(self.valor)
-
-    def __str__(self):
-        return f"{self.matricula.estudiante} · {self.logro.texto} · P{self.periodo.numero}: {self.valor}"
 
 
 # ======================================================================

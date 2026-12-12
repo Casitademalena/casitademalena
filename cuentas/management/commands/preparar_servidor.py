@@ -40,9 +40,9 @@ class Command(BaseCommand):
                         self.stdout.write("Al «admin» de la demo se le quitó la clave: entra con tu propio superusuario.")
 
         if os.environ.get("REINICIAR_BOLETINES") == "1":
-            # Una sola vez: solo corre mientras queden datos del formato anterior (después ya no hay nada que borrar).
-            from academico.management.commands.reiniciar_boletines import hay_datos_anteriores
-            if hay_datos_anteriores():
+            # Una sola vez: queda anotado en la configuración del colegio y no se repite aunque la variable siga puesta.
+            from academico.management.commands.reiniciar_boletines import ya_reiniciado
+            if not ya_reiniciado():
                 call_command("reiniciar_boletines", confirmar=True)
             else:
                 self.stdout.write("REINICIAR_BOLETINES: ya se había hecho; no se borra nada. Puedes quitar la variable.")
