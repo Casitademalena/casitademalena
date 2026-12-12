@@ -18,8 +18,8 @@ from pagos.models import Pago
 
 from . import flujo
 from .models import (
-    AnioLectivo, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, InformePeriodo, Matricula,
-    Periodo,
+    AnioLectivo, AsignacionDocente, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, InformePeriodo,
+    Materia, Matricula, Periodo, Tarea,
 )
 from .tests_nuevos import Base
 from cuentas.pruebas import humano
@@ -44,9 +44,8 @@ class AtaquesTest(Base):
     def test_docente_no_entra_a_logros_ni_calificaciones_por_el_admin(self):
         self.entrar("prof")
         e = "/admin/academico/evidenciaaprendizaje/"
-        for url in ["/admin/academico/logro/", "/admin/academico/logro/add/", e, f"{e}add/", f"{e}{self.logro_ajeno.pk}/change/",
-                    "/admin/academico/calificacionlogro/", "/admin/academico/calificacionevidencia/",
-                    "/admin/academico/informeperiodo/", "/admin/academico/nota/add/", "/admin/academico/notaparcial/"]:
+        for url in [e, f"{e}add/", f"{e}{self.logro_ajeno.pk}/change/", "/admin/academico/calificacionevidencia/",
+                    "/admin/academico/informeperiodo/", "/admin/academico/materia/add/"]:
             self.assertIn(self.client.get(url).status_code, (403, 404), url)
         r = self.client.post(f"{e}{self.logro_ajeno.pk}/change/",
                              {"curso": self.otro_curso.pk, "materia": self.cog.pk, "texto": "HACKEADO", "orden": 1})
@@ -56,8 +55,7 @@ class AtaquesTest(Base):
 
     def test_grupo_docentes_sin_permisos_peligrosos(self):
         codigos = set(Group.objects.get(name="Docentes").permissions.values_list("codename", flat=True))
-        self.assertFalse(codigos & {"change_logro", "add_calificacionlogro", "change_nota", "add_nota", "add_notaparcial",
-                                    "add_evidenciaaprendizaje", "change_evidenciaaprendizaje", "add_calificacionevidencia"})
+        self.assertFalse(codigos & {"add_materia", "change_materia", "add_evidenciaaprendizaje", "change_evidenciaaprendizaje", "add_calificacionevidencia"})
 
     def test_secretaria_no_se_vuelve_superusuaria_ni_toca_al_superusuario(self):
         self.sec.groups.add(Group.objects.get(name="Secretaría"))
@@ -353,3 +351,43 @@ class MensajesLeidosTest(TestCase):
         self.client.get(reverse("mensajes_hilo", args=[h.pk]))
         self.assertNotIn(h.pk, set(servicio.con_no_leidos(Hilo.objects.filter(remitente=h.remitente), h.remitente)
                                    .filter(nuevo=True).values_list("pk", flat=True)))
+
+
+class ReiniciarBoletinesTest(TestCase):
+    """Borra todas las notas y boletines de prueba y deja calificaciones de demo por evidencias para los niños que están."""
+
+    def test_borra_lo_anterior_y_carga_evidencias(self):
+        import os
+        from unittest import mock
+        call_command("cargar_demo", por_curso=3, verbosity=0, stdout=BytesIO_texto())
+        tr = Curso.objects.get(anio__activo=True, nombre="Transición A")
+        p1 = Periodo.objects.get(anio__activo=True, numero=1)
+        m = Matricula.objects.filter(curso=tr).first()
+        # Restos de otro demo: un propósito viejo con su evidencia y una tarea.
+        viejo = Materia.objects.create(nombre="Dimensión Cognitiva")
+        AsignacionDocente.objects.create(curso=tr, materia=viejo, docente=tr.director)
+        ev = EvidenciaAprendizaje.objects.create(curso=tr, materia=viejo, texto="Vieja")
+        CalificacionEvidencia.objects.create(matricula=m, evidencia=ev, periodo=p1, valor="LOGRADO")
+        tarea = Tarea.objects.create(curso=tr, materia=viejo, titulo="Contar", fecha_entrega=date(2026, 3, 1))
+        ninos = Matricula.objects.count()
+        with self.assertRaises(Exception):
+            call_command("reiniciar_boletines", stdout=BytesIO_texto())  # sin --confirmar no borra
+        self.assertTrue(EvidenciaAprendizaje.objects.filter(texto="Vieja").exists())
+        with mock.patch.dict(os.environ, {"REINICIAR_BOLETINES": "1"}):
+            call_command("preparar_servidor", stdout=BytesIO_texto())
+        self.assertFalse(Materia.objects.filter(nombre="Dimensión Cognitiva").exists())
+        self.assertFalse(EvidenciaAprendizaje.objects.filter(texto="Vieja").exists())
+        self.assertEqual(Materia.objects.count(), 3)  # solo los 3 propósitos
+        tarea.refresh_from_db()
+        self.assertIn(tarea.materia, Materia.objects.all())
+        self.assertEqual(Matricula.objects.count(), ninos)  # los niños siguen
+        self.assertTrue(EvidenciaAprendizaje.objects.filter(curso=tr).exists())
+        self.assertTrue(CalificacionEvidencia.objects.filter(matricula=m, periodo=p1).exists())
+        self.assertEqual(InformePeriodo.objects.get(matricula=m, periodo=p1).estado, "APROBADO")
+        # Un segundo arranque ya no borra lo que los docentes califiquen después
+        n = CalificacionEvidencia.objects.count()
+        CalificacionEvidencia.objects.filter(matricula=m, periodo=p1).update(valor="EN_PROCESO")
+        with mock.patch.dict(os.environ, {"REINICIAR_BOLETINES": "1"}):
+            call_command("preparar_servidor", stdout=BytesIO_texto())
+        self.assertEqual(CalificacionEvidencia.objects.count(), n)
+        self.assertFalse(CalificacionEvidencia.objects.filter(matricula=m, periodo=p1, valor="LOGRADO").exists())

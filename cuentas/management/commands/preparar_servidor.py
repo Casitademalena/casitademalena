@@ -9,7 +9,8 @@ from django.core.management.base import BaseCommand
 class Command(BaseCommand):
     help = (
         "Crea el primer superusuario (DJANGO_SUPERUSER_USERNAME/PASSWORD/EMAIL) si no existe "
-        "y, con CARGAR_DEMO=1, carga la demo si aún no está. Nunca cambia lo que ya existe."
+        "y, con CARGAR_DEMO=1, carga la demo si aún no está. Nunca cambia lo que ya existe, salvo con "
+        "REINICIAR_BOLETINES=1 (borra notas y boletines de prueba una sola vez; ver reiniciar_boletines)."
     )
 
     def handle(self, *args, **options):
@@ -37,3 +38,11 @@ class Command(BaseCommand):
                         demo_admin.set_unusable_password()
                         demo_admin.save(update_fields=["password"])
                         self.stdout.write("Al «admin» de la demo se le quitó la clave: entra con tu propio superusuario.")
+
+        if os.environ.get("REINICIAR_BOLETINES") == "1":
+            # Una sola vez: queda anotado en la configuración del colegio y no se repite aunque la variable siga puesta.
+            from academico.management.commands.reiniciar_boletines import ya_reiniciado
+            if not ya_reiniciado():
+                call_command("reiniciar_boletines", confirmar=True)
+            else:
+                self.stdout.write("REINICIAR_BOLETINES: ya se había hecho; no se borra nada. Puedes quitar la variable.")

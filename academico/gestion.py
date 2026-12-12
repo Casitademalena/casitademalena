@@ -24,7 +24,7 @@ from .acceso import (
 )
 from .models import (
     AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
-    InformePeriodo, Materia, Matricula, Nota, Observacion, Periodo, Tarea, Vinculo, letra,
+    InformePeriodo, Materia, Matricula, Observacion, Periodo, Tarea, Vinculo,
 )
 from .modulos import MODULOS
 from .panel import staff_requerido
@@ -112,14 +112,13 @@ def boletines_curso(request, curso_id):
         return redirect(f"{reverse('g_boletines_curso', args=[curso.pk])}?periodo={periodo.pk}")
 
     evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso, materia__in=visibles).values_list("pk", flat=True))
-    hechas, anteriores = {}, set()
+    hechas = {}
     if periodo:
         for fila in (CalificacionEvidencia.objects.filter(matricula__in=mats, periodo=periodo, evidencia_id__in=evidencias)
                      .values("matricula_id").annotate(n=Count("id")).order_by()):
             hechas[fila["matricula_id"]] = fila["n"]
-        anteriores = bol.formato_anterior_ids([m.pk for m in mats], periodo)
-    filas = [{"matricula": m, "hechas": hechas.get(m.pk, 0), "total": len(evidencias), "informe": informes.get(m.pk),
-              "anterior": m.pk in anteriores} for m in mats]
+    filas = [{"matricula": m, "hechas": hechas.get(m.pk, 0), "total": len(evidencias), "informe": informes.get(m.pk)}
+             for m in mats]
     conteo = {e: sum(1 for i in informes.values() if i.estado == e) for e in InformePeriodo.Estado.values}
     return render(request, "gestion/boletines_curso.html", {
         "modulo": MODULOS["boletines"], "curso": curso, "periodo": periodo, "periodos": periodos,
@@ -168,7 +167,6 @@ def calificar_estudiante(request, curso_id, matricula_id):
         return redirect(url_aqui)
 
     puede_editar = flujo.editable_por(u, informe)
-    formato_anterior = bol.es_formato_anterior(matricula, periodo)
     editables = {m.pk for m in materias_de(u, curso)}
     visibles = list(materias_visibles(u, curso))
     docentes = docentes_por_materia(curso)
@@ -177,14 +175,13 @@ def calificar_estudiante(request, curso_id, matricula_id):
     puede_observar = es_admin(u) or curso.director_id == u.pk
 
     bloques = []
-    if not formato_anterior:
-        for m in visibles:
-            de_m = [ev for ev in evidencias if ev.materia_id == m.pk]
-            filas_ev = [{"evidencia": ev, "valor": calif[ev.pk].valor if ev.pk in calif else "", "error": None} for ev in de_m]
-            bloques.append({
-                "materia": m, "docente": docentes.get(m.pk), "propio": m.pk in editables,
-                "editable": puede_editar and m.pk in editables, "evidencias": filas_ev,
-            })
+    for m in visibles:
+        de_m = [ev for ev in evidencias if ev.materia_id == m.pk]
+        filas_ev = [{"evidencia": ev, "valor": calif[ev.pk].valor if ev.pk in calif else "", "error": None} for ev in de_m]
+        bloques.append({
+            "materia": m, "docente": docentes.get(m.pk), "propio": m.pk in editables,
+            "editable": puede_editar and m.pk in editables, "evidencias": filas_ev,
+        })
 
     if request.method == "POST":
         if not puede_editar:
@@ -237,7 +234,7 @@ def calificar_estudiante(request, curso_id, matricula_id):
     return render(request, "gestion/calificar_estudiante.html", {
         "modulo": MODULOS["boletines"], "curso": curso, "matricula": matricula, "estudiante": matricula.estudiante,
         "periodo": periodo, "periodos": periodos, "bloques": bloques, "informe": informe,
-        "formato_anterior": formato_anterior, "hay_editables": any(b["editable"] for b in bloques),
+        "hay_editables": any(b["editable"] for b in bloques),
         "ve_todo": ve_todo_el_curso(u, curso) and not es_admin(u),
         "puede_editar": puede_editar, "puede_observar": puede_observar and puede_editar,
         "puede_firmar": flujo.puede_firmar_docente(u, curso), "puede_aprobar": flujo.puede_aprobar(u),
@@ -511,8 +508,7 @@ def ficha(request, estudiante_id):
 
     asignaciones = list(AsignacionDocente.objects.filter(curso=curso).select_related("materia", "docente").order_by("materia__orden", "materia__nombre"))
     periodos = list(Periodo.objects.filter(anio=curso.anio).order_by("numero"))
-    # Por periodo: «3 de 5 logradas» (evidencias). Si ese periodo quedó en el formato anterior, su valoración numérica.
-    notas = {(n.materia_id, n.periodo_id): n.valor for n in Nota.objects.filter(matricula=actual)}
+    # Por periodo: «3 de 5» evidencias logradas.
     total_ev = dict(EvidenciaAprendizaje.objects.filter(curso=curso).values_list("materia_id").annotate(n=Count("id")).order_by())
     calif = {}
     for materia_id, periodo_id, valor in CalificacionEvidencia.objects.filter(matricula=actual).values_list(
@@ -527,9 +523,6 @@ def ficha(request, estudiante_id):
             par = calif.get((a.materia_id, p.pk))
             if par:
                 celdas.append({"texto": f"{par[0]} de {total_ev.get(a.materia_id, par[1])}", "titulo": "evidencias logradas"})
-            elif notas.get((a.materia_id, p.pk)) is not None:
-                v = notas[(a.materia_id, p.pk)]
-                celdas.append({"texto": f"{bol.texto(v)} {letra(v)}", "titulo": "valoración (formato anterior)"})
             else:
                 celdas.append(None)
         filas.append({"asignacion": a, "celdas": celdas, "evidencias": total_ev.get(a.materia_id, 0)})

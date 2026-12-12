@@ -9,7 +9,7 @@ from django.core.mail import EmailMessage
 from django.utils import timezone
 
 from .acceso import es_admin
-from .models import AsignacionDocente, CalificacionEvidencia, EvidenciaAprendizaje, InformePeriodo, Nota, Vinculo
+from .models import AsignacionDocente, CalificacionEvidencia, EvidenciaAprendizaje, InformePeriodo, Vinculo
 
 E = InformePeriodo.Estado
 
@@ -32,16 +32,10 @@ def editable_por(user, informe):
 def faltantes(informe):
     """
     Lo que falta calificar para poder enviar el boletín: los propósitos (con docente) que tienen evidencias de
-    aprendizaje sin calificar en el periodo. En un boletín del formato anterior, las dimensiones sin valoración.
+    aprendizaje sin calificar en el periodo.
     """
-    from .boletin import es_formato_anterior
-
     curso = informe.matricula.curso
     asignadas = AsignacionDocente.objects.filter(curso=curso).values_list("materia_id", flat=True)
-    if es_formato_anterior(informe.matricula, informe.periodo):
-        nombres = set(AsignacionDocente.objects.filter(curso=curso).values_list("materia__nombre", flat=True))
-        hechas = set(Nota.objects.filter(matricula=informe.matricula, periodo=informe.periodo).values_list("materia__nombre", flat=True))
-        return sorted(nombres - hechas)
     evidencias = list(EvidenciaAprendizaje.objects.filter(curso=curso, materia_id__in=asignadas).select_related("materia")
                       .order_by("materia__orden", "materia__nombre"))
     if not evidencias:

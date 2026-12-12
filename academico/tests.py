@@ -1,5 +1,4 @@
 from datetime import date
-from decimal import Decimal
 
 from django.conf import settings
 from django.test import TestCase
@@ -8,7 +7,8 @@ from django.urls import reverse
 from cuentas.models import AutorizacionDatos, Usuario
 
 from .models import (
-    InformePeriodo, AnioLectivo, Curso, Estudiante, ExportacionLog, Materia, Matricula, Nota, Periodo, Vinculo,
+    InformePeriodo, AnioLectivo, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, ExportacionLog, Materia,
+    Matricula, Periodo, Vinculo,
 )
 
 
@@ -23,12 +23,13 @@ class BaseTest(TestCase):
 
         cls.papa = Usuario.objects.create_user("papa", password="x", rol="ACUDIENTE", first_name="Papa")
         cls.otro = Usuario.objects.create_user("otro", password="x", rol="ACUDIENTE")
+        cls.ev = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.mate, texto="Cuenta hasta diez", orden=1)
         cls.hijo = cls._estudiante("1", "Ana")
         cls.ajeno = cls._estudiante("2", "Luis")
         for e in (cls.hijo, cls.ajeno):
             m = Matricula.objects.create(estudiante=e, curso=cls.curso)
-            Nota.objects.create(matricula=m, materia=cls.mate, periodo=cls.p1, valor=Decimal("90"))
-            Nota.objects.create(matricula=m, materia=cls.mate, periodo=cls.p2, valor=Decimal("40"))
+            CalificacionEvidencia.objects.create(matricula=m, evidencia=cls.ev, periodo=cls.p1, valor="LOGRADO")
+            CalificacionEvidencia.objects.create(matricula=m, evidencia=cls.ev, periodo=cls.p2, valor="EN_PROCESO")
             # El boletín del periodo 1 ya fue aprobado por la rectoría (las familias lo ven); el 2 no.
             InformePeriodo.objects.create(matricula=m, periodo=cls.p1, estado="APROBADO")
         cls.vinculo = Vinculo.objects.create(acudiente=cls.papa, estudiante=cls.hijo, parentesco="PADRE")
@@ -88,35 +89,11 @@ class NotasTest(BaseTest):
         r = self.client.get(reverse("boletines", args=[self.hijo.pk]))
         self.assertContains(r, "Primero")
         self.assertNotContains(r, "Segundo")
-        self.assertContains(r, "90 <span class=\"letra\">(A)</span>")  # nota del periodo publicado
+        self.assertContains(r, "Cuenta hasta diez")  # evidencia del periodo publicado
+        self.assertContains(r, "marca-ev")
         # Intentar forzar el periodo no publicado no lo revela
         r = self.client.get(reverse("boletines", args=[self.hijo.pk]) + f"?periodo={self.p2.pk}")
-        self.assertNotContains(r, ">40")
-
-    def test_desempeno(self):
-        from .models import desempeno
-        # Escala del boletín del colegio
-        self.assertEqual(desempeno("100"), "Excelente")
-        self.assertEqual(desempeno("97"), "Excelente")
-        self.assertEqual(desempeno("96.99"), "Sobresaliente")
-        self.assertEqual(desempeno("90"), "Sobresaliente")
-        self.assertEqual(desempeno("80"), "Bueno")
-        self.assertEqual(desempeno("79.99"), "Aceptable")
-        self.assertEqual(desempeno("65"), "Aceptable")
-        self.assertEqual(desempeno("64.99"), "Deficiente")
-        from .models import letra
-        self.assertEqual([letra(v) for v in ("98", "94", "85", "70", "10")], ["A+", "A", "B", "C", "D"])
-
-    def test_historial_registra_cambios(self):
-        n = Nota.objects.get(matricula__estudiante=self.hijo, periodo=self.p1)
-        self.assertEqual(n.historial.count(), 1)  # creación
-        n.valor = Decimal("60")
-        n._usuario = self.papa
-        n.save()
-        h = n.historial.first()
-        self.assertEqual((h.valor_anterior, h.valor_nuevo, h.usuario), (Decimal("90"), Decimal("60"), self.papa))
-        n.save()  # sin cambio de valor: no crea otra entrada
-        self.assertEqual(n.historial.count(), 2)
+        self.assertNotContains(r, "Segundo")
 
 
 class ConsentimientoTest(BaseTest):
@@ -166,11 +143,14 @@ class DocenteAdminTest(BaseTest):
         doc = Usuario.objects.create_user("prof", password="x", rol="DOCENTE")
         AsignacionDocente.objects.create(docente=doc, curso=self.curso, materia=self.mate)
         m = Matricula.objects.get(estudiante=self.hijo)
-        Nota.objects.create(matricula=m, materia=otra_materia, periodo=self.p1, valor=Decimal("60"))
+        ev = EvidenciaAprendizaje.objects.create(curso=self.curso, materia=otra_materia, texto="Says hello")
+        CalificacionEvidencia.objects.create(matricula=m, evidencia=ev, periodo=self.p1, valor="LOGRADO")
         self.client.force_login(doc)
-        r = self.client.get("/admin/academico/nota/")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.context["cl"].result_count, 4)  # 2 estudiantes x 2 periodos, solo Matemáticas
+        # Las calificaciones se registran desde el panel (que respeta sus propósitos), no desde el admin.
+        self.assertEqual(self.client.get("/admin/academico/calificacionevidencia/").status_code, 403)
+        r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, m.pk]) + f"?periodo={self.p2.pk}")
+        self.assertContains(r, f'name="e_{self.ev.pk}"')
+        self.assertNotContains(r, f'name="e_{ev.pk}"')
 
 
 class ExportarTest(BaseTest):
@@ -210,12 +190,12 @@ class ExportarTest(BaseTest):
         log = ExportacionLog.objects.get()
         self.assertEqual((log.tipo, log.filas, log.usuario.username), ("listado", 2, "sec"))
 
-    def test_notas_del_periodo(self):
+    def test_evidencias_del_periodo(self):
         Usuario.objects.create_user("sec", password="x", rol="ADMIN")
         self.entrar("sec")
-        filas = self._abrir(self._post(tipo="notas"))
-        self.assertEqual(filas[0][-2:], ("Matemáticas", "Promedio"))
-        self.assertEqual(filas[1][-2:], (90.0, 90.0))  # periodo 1 de cada niño
+        filas = self._abrir(self._post(tipo="evidencias"))
+        self.assertEqual(filas[0][-3:], ("Matemáticas · Cuenta hasta diez", "Logradas", "En proceso"))
+        self.assertEqual(filas[1][-3:], ("Logrado", 1, 0))  # periodo 1 de cada niño
 
     def test_curso_de_otro_anio_se_rechaza(self):
         otro = AnioLectivo.objects.create(nombre="2025")
@@ -374,10 +354,10 @@ class ModulosPadresTest(BaseTest):
 
     def test_resumen_del_ano_en_boletines(self):
         self.entrar()
-        # El boletín trae columnas por periodo publicado + promedio del año (como el boletín impreso)
+        # El boletín muestra las evidencias del periodo publicado, sin promedios ni notas numéricas
         r = self.client.get(reverse("boletines", args=[self.hijo.pk]))
-        self.assertContains(r, "Promedio")
-        self.assertContains(r, "PROMEDIO")
+        self.assertContains(r, "Evidencias de aprendizaje")
+        self.assertNotContains(r, "Promedio")
         self.assertNotContains(r, "Segundo")
 
     def test_notas_parciales_ya_no_existen(self):
@@ -588,14 +568,14 @@ class ExportarAnioCompletoTest(BaseTest):
         from openpyxl import load_workbook
         return list(load_workbook(BytesIO(r.content)).active.values)
 
-    def test_notas_del_anio_completo(self):
+    def test_evidencias_del_anio_completo(self):
         Usuario.objects.create_user("sec", password="x", rol="ADMIN")
         self.entrar("sec")
-        r = self.client.post(reverse("exportar"), {"tipo": "notas", "alcance": f"a:{self.anio.pk}", "curso": ""})
+        r = self.client.post(reverse("exportar"), {"tipo": "evidencias", "alcance": f"a:{self.anio.pk}", "curso": ""})
         filas = self._abrir(r)
-        self.assertEqual(filas[0][4:], ("Matemáticas · P1", "Matemáticas · P2", "Matemáticas · Definitiva", "Promedio general"))
+        self.assertEqual(filas[0][4:], ("Matemáticas · Cuenta hasta diez · P1", "Matemáticas · Cuenta hasta diez · P2", "Logradas", "En proceso"))
         ana = next(f for f in filas if f[2] == "Ana")
-        self.assertEqual(ana[4:], (90.0, 40.0, 65.0, 65.0))  # (90 + 40) / 2
+        self.assertEqual(ana[4:], ("Logrado", "En proceso", 1, 1))
         log = ExportacionLog.objects.get()
         self.assertEqual((log.anio, log.periodo), (self.anio, None))
         self.assertIn("ano-completo", r["Content-Disposition"])

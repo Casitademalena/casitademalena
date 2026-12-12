@@ -4,8 +4,8 @@ from django.core.management.base import BaseCommand
 from cuentas.models import Usuario
 
 ACADEMICO = ["aniolectivo", "grado", "curso", "materia", "asignaciondocente", "periodo", "estudiante", "matricula", "vinculo",
-            "nota", "tarea", "observacion", "asistencia", "prematricula",
-            "logro", "calificacionlogro", "evidenciaaprendizaje", "calificacionevidencia", "informeperiodo",
+            "tarea", "observacion", "asistencia", "prematricula",
+            "evidenciaaprendizaje", "calificacionevidencia", "informeperiodo",
             "configuracionpension", "pago", "documento", "certificado"]
 
 
@@ -21,7 +21,6 @@ class Command(BaseCommand):
         todas = []
         for m in ACADEMICO:
             todas += list(perms(m, ["add", "change", "view"]))
-        todas += list(perms("historialnota", ["view"]))
         todas += list(perms("autorizaciondatos", ["view"]))
         todas += list(perms("usuario", ["add", "change", "view"]))
         todas += list(perms("configuracioncolegio", ["change", "view"]))
@@ -32,14 +31,12 @@ class Command(BaseCommand):
 
         doc, _ = Group.objects.get_or_create(name="Docentes")
         doc.permissions.set(
-            list(perms("nota", ["view"]))
-            + list(perms("tarea", ["add", "change", "view"]))
+            list(perms("tarea", ["add", "change", "view"]))
             + list(perms("observacion", ["add", "change", "view"]))
             + list(perms("matricula", ["view"]))
             + list(perms("estudiante", ["view"]))
             + list(perms("materia", ["view"]))
             + list(perms("periodo", ["view"]))
-            + list(perms("historialnota", ["view"]))
         )
         # Aplica el grupo a usuarios ya existentes según su rol.
         for u in Usuario.objects.filter(rol="ADMIN", is_superuser=False):

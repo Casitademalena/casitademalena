@@ -50,110 +50,47 @@ def _logo_demo():
     return buf
 
 
-# Evidencias de ejemplo de Transición (tomadas de los logros del boletín anterior del colegio).
-# (evidencia, descripción del formato anterior; solo se usa el primer texto)
-LOGROS_TRANSICION = {
-    "Comportamiento": [
-        ("Cumple con el horario establecido de los uniformes.", "Demuestra excelente presentación personal, llevando siempre impecable el uniforme."),
-        ("Cumple con responsabilidad todas sus actividades académicas, tareas y manualidades.", "Cumple con responsabilidad, orden y puntualidad todas sus actividades académicas."),
-        ("Participa con agrado en las actividades deportivas y culturales.", "Se destaca por participar con entusiasmo, alegría y compromiso en las actividades deportivas y culturales."),
-        ("Respeta la opinión de sus compañeros y demás personal de la institución.", "Se distingue por escuchar con atención, valorar y aceptar con tolerancia las ideas de los demás."),
-        ("Escucha y acata las orientaciones dadas por los docentes.", "Se destaca por mantener una escucha atenta y cumplir con excelente disposición cada indicación brindada por sus maestros."),
-    ],
-    "Dimensión Cognitiva": [
-        ("Realiza secuencia numérica hasta 1000.", "Domina con seguridad y precisión el conteo ordenado hasta 1000."),
-        ("Resuelve problemas sencillos con sumas y restas de tres cifras.", "Analiza, comprende y soluciona con excelente lógica y rapidez situaciones de adición y sustracción de tres cifras."),
-        ("Escribe los números hasta 1000.", "Transcribe en orden y precisión la numeración hasta 1000."),
-        ("Reconoce el reloj y el calendario para ubicarse en el tiempo.", "Identifica correctamente la hora y las nociones de día, semana y mes en el calendario."),
-        ("Identifica el antes y el después de los números hasta 1000.", "Determina con total seguridad y agilidad el anterior y posterior de cualquier número hasta 1000."),
-    ],
-    "Dimensión Comunicativa": [
-        ("Desarrolla lectura rápida con inversos y combinaciones.", "Lee con excelente fluidez, rapidez y correcta pronunciación palabras que contienen inversos y combinaciones."),
-        ("Ordena con facilidad palabras y las escribe utilizando adecuadamente el renglón.", "Organiza con excelente lógica y coherencia las palabras para formar oraciones."),
-        ("Desarrolla habilidades para la creación de cuentos.", "Crea cuentos con excelente imaginación, coherencia y estructura narrativa."),
-        ("Participa activamente en conversaciones haciendo y respondiendo preguntas con un lenguaje más avanzado.", "Interviene con excelente fluidez, seguridad y vocabulario amplio, formulando y respondiendo preguntas de forma coherente."),
-        ("Posee habilidad al tomar dictados de párrafos con combinaciones.", "Transcribe con acierto y buena legibilidad dictados con sílabas combinadas."),
-    ],
-    "Dimensión Corporal": [
-        ("Participa en actividades que promueven la coordinación motriz, como el baile.", "Participa con excelente entusiasmo, ritmo y coordinación motriz en actividades como el baile."),
-        ("Posee control de los movimientos en actividades de coordinación y equilibrio.", "Demuestra excelente dominio y control corporal, ejecutando con precisión, seguridad y equilibrio cada una de las actividades propuestas."),
-        ("Demuestra interés y buen desempeño físico al participar en carreras de obstáculos y circuitos.", "Participa con excelente entusiasmo, agilidad y resistencia en carreras de obstáculos y circuitos, superando cada reto con gran destreza y seguridad."),
-        ("Ejercita con facilidad la coordinación ojo–mano, ojo–pie en la indicación de movimientos.", "Ejecuta con excelente precisión, agilidad y control la coordinación ojo-mano y ojo-pie, siguiendo con total acierto las indicaciones de movimiento dadas."),
-        ("Realiza adecuadamente actividades motoras demostrando creatividad e imaginación.", "Ejecuta actividades motoras con excelente destreza, aportando ideas originales y demostrando gran creatividad e imaginación en cada movimiento."),
-    ],
-    "Dimensión Espiritual": [
-        ("Vivencia el amor de Dios a través de la oración y compartir con los demás.", "Vivencia con excelente devoción y alegría el amor de Dios, participando con respeto en la oración."),
-        ("Comparte historias que transmiten valores y enseñanzas sobre la amistad y la familia.", "Comparte con excelente fluidez, seguridad y emotividad historias que transmiten hermosos valores sobre la amistad y la familia."),
-        ("Disfruta de la navidad como tiempo de alegría y compartir.", "Vive y disfruta la navidad con excelente alegría, entusiasmo y espíritu de compartir."),
-        ("Participa con agrado de las novenas navideñas.", "Participa con excelente alegría, devoción y respeto en las novenas navideñas."),
-        ("Manifiesta sentimientos de respeto y amor hacia nuestro Padre Creador.", "Manifiesta con excelente sinceridad, respeto y devoción sus sentimientos de amor hacia nuestro Padre Creador."),
-    ],
-    "Dimensión Estética": [
-        ("Explora lenguajes artísticos por medio de diferentes técnicas de trabajo: dáctilo-pintura, tiza más agua, salpicado, etc.", "Explora con excelente creatividad y destreza diferentes lenguajes artísticos mediante técnicas."),
-        ("Estimula la creatividad a través de la exploración con diferentes materiales y técnicas artísticas.", "Estimula su creatividad de manera excelente, explorando con curiosidad, originalidad y destreza diferentes materiales."),
-        ("Fomenta la expresión manual a través de técnicas: dibujo, pintura, modelado, etc.", "Fomenta con excelente destreza, creatividad y entusiasmo su expresión manual a través de técnicas como el dibujo."),
-        ("Expresa sus emociones y sentimientos por medio de la música y expresión corporal.", "Expresa con excelente espontaneidad, seguridad y creatividad sus emociones y sentimientos por medio de la música."),
-        ("Desarrolla habilidades cognitivas a través de la motricidad fina que refuerzan la atención y concentración.", "Desarrolla con excelente destreza y concentración sus habilidades cognitivas a través de actividades de motricidad fina."),
-    ],
-    "Dimensión Socio-Afectiva": [
-        ("Acoge y cumple las normas establecidas en la institución.", "Acoge y cumple con excelente sentido de pertenencia, respeto y responsabilidad las normas establecidas en la institución."),
-        ("Desarrolla la capacidad de independencia en tareas y rutinas diarias.", "Desarrolla con excelente autonomía, seguridad y responsabilidad su capacidad de independencia en tareas."),
-        ("Expresa mayor seguridad para realizar actividades individuales: ir al baño, subirse solo la ropa, comer, guardar sus útiles escolares.", "Expresa con excelente seguridad, autonomía y confianza la realización de actividades individuales."),
-        ("Se integra al grupo participando en actividades lúdicas: cantos, rondas y deportes.", "Se integra con excelente alegría, entusiasmo y compañerismo al grupo, participando activamente en actividades lúdicas como cantos, rondas y deportes."),
-        ("Demuestra seguridad y respeto por sí mismo y por los demás.", "Expresa con claridad sus emociones y establece relaciones amorosas."),
-    ],
-    "Emprendimiento": [
-        ("Comprende de forma sencilla qué es un emprendimiento.", "Comprende con excelente claridad y seguridad qué es un emprendimiento, expresándolo con ideas propias."),
-        ("Define el producto a crear.", "Define con excelente creatividad, claridad y seguridad el producto a crear."),
-        ("Elabora el producto a crear.", "Elabora con excelente creatividad, dedicación y orden el producto a crear."),
-        ("Comunica y socializa el emprendimiento.", "Comunica y socializa con excelente seguridad, claridad y entusiasmo su emprendimiento."),
-        ("Comparte el desarrollo del emprendimiento en familia.", "Comparte con excelente entusiasmo, compromiso y responsabilidad el desarrollo del emprendimiento en familia."),
-    ],
-    "Lengua Inglesa": [
-        ("Write the name of the shapes.", "Writes with excellent accuracy, clarity and confidence the name of the shapes, identifying them correctly and with good spelling."),
-        ("Practice the pronunciation of prepositions of place and adjectives.", "Practices with excellent pronunciation, confidence and fluency prepositions of place and adjectives, using them correctly in context."),
-        ("Pronounce the letters of the alphabet.", "Pronounces with joy and good disposition the letters of the alphabet, showing interest and good progress in their articulation."),
-        ("Choose the correct number when you hear it.", "Chooses with excellent attention, speed and accuracy the correct number when hearing it, demonstrating strong listening comprehension."),
-        ("Point to the images according to the indicated color.", "Points with excellent precision, attention and confidence to the images according to the indicated color, identifying them correctly and quickly."),
-    ],
-}
+# Propósitos de la educación inicial y preescolar, con quién los califica en la demo.
+# "director" = la directora de cada curso; "comunicacion" y "corporal" = los dos docentes de área.
+P_IDENTIDAD = "Las niñas y los niños construyen su identidad en relación con los otros"
+P_COMUNICADORES = "Las niñas y los niños son comunicadores activos de sus ideas, sentimientos y emociones"
+P_DISFRUTAN = "Las niñas y los niños disfrutan aprender, exploran y se relacionan con el mundo para comprenderlo"
+PROPOSITOS = [(P_IDENTIDAD, "corporal"), (P_COMUNICADORES, "comunicacion"), (P_DISFRUTAN, "director")]
 
-
-# Evidencias de ejemplo para los otros niveles (3 por propósito). El colegio las reemplaza por las suyas
-# desde Panel → Boletines → curso → Propósitos y evidencias, y luego las copia al año siguiente.
-LOGROS_NIVELES = {
+# Evidencias de aprendizaje de ejemplo por nivel y propósito. El colegio las reemplaza por las suyas desde
+# Panel → Boletines → curso → Propósitos y evidencias, y luego las copia al año siguiente.
+EVIDENCIAS = {
     "Párvulos": {
-        "Comportamiento": ["Se adapta con alegría a la rutina del jardín.", "Saluda y se despide de sus compañeros y maestras.", "Espera su turno con ayuda de la maestra."],
-        "Dimensión Cognitiva": ["Reconoce los colores primarios.", "Diferencia grande y pequeño.", "Cuenta objetos del 1 al 5."],
-        "Dimensión Comunicativa": ["Nombra objetos y personas de su entorno.", "Sigue órdenes sencillas.", "Disfruta escuchando cuentos cortos."],
-        "Dimensión Corporal": ["Camina, corre y salta con seguridad.", "Lanza y atrapa la pelota con las dos manos.", "Rasga y arruga papel."],
-        "Dimensión Espiritual": ["Participa en la oración de la mañana.", "Reconoce a Dios como creador de la naturaleza.", "Comparte sus juguetes."],
-        "Dimensión Estética": ["Explora la pintura con las manos.", "Disfruta de canciones y rondas.", "Modela figuras sencillas con plastilina."],
-        "Dimensión Socio-Afectiva": ["Se separa con tranquilidad de su familia al llegar.", "Juega con sus compañeros.", "Expresa lo que siente con palabras o gestos."],
-        "Emprendimiento": ["Ayuda a guardar los materiales.", "Elige entre dos opciones de juego.", "Muestra con orgullo sus trabajos."],
-        "Lengua Inglesa": ["Says hello and goodbye.", "Recognizes the colors red, blue and yellow.", "Sings simple songs."],
+        P_IDENTIDAD: ["Se separa con tranquilidad de su familia al llegar al jardín.", "Reconoce su nombre cuando lo llaman.",
+                      "Camina, corre y trepa con seguridad.", "Comparte juguetes con ayuda de la maestra."],
+        P_COMUNICADORES: ["Nombra objetos y personas de su entorno.", "Sigue órdenes sencillas.",
+                          "Expresa lo que siente con palabras o gestos.", "Disfruta de canciones y rondas."],
+        P_DISFRUTAN: ["Explora objetos con todos sus sentidos.", "Reconoce los colores primarios.",
+                      "Diferencia grande y pequeño.", "Muestra curiosidad por los animales y las plantas."],
     },
     "Prejardín": {
-        "Comportamiento": ["Sigue las normas del salón.", "Cuida los materiales de trabajo.", "Usa las palabras mágicas: por favor y gracias."],
-        "Dimensión Cognitiva": ["Cuenta objetos hasta el 10.", "Clasifica por color, forma y tamaño.", "Reconoce las figuras geométricas básicas."],
-        "Dimensión Comunicativa": ["Describe imágenes con frases completas.", "Reconoce las vocales.", "Narra lo que hizo en el día."],
-        "Dimensión Corporal": ["Mantiene el equilibrio en un pie.", "Recorta con tijeras siguiendo líneas rectas.", "Sigue ritmos con palmas y pies."],
-        "Dimensión Espiritual": ["Agradece a Dios por su familia.", "Participa en celebraciones religiosas del colegio.", "Ayuda a quien lo necesita."],
-        "Dimensión Estética": ["Colorea respetando el contorno.", "Dramatiza personajes de cuentos.", "Usa diferentes técnicas de pintura."],
-        "Dimensión Socio-Afectiva": ["Comparte y trabaja en grupo.", "Resuelve pequeños conflictos con diálogo.", "Realiza solo sus hábitos de aseo."],
-        "Emprendimiento": ["Propone ideas para jugar.", "Cuida la huerta escolar.", "Termina las actividades que empieza."],
-        "Lengua Inglesa": ["Counts from 1 to 10.", "Names animals of the farm.", "Follows simple commands: sit down, stand up."],
+        P_IDENTIDAD: ["Realiza solo sus hábitos de aseo.", "Comparte y juega en grupo respetando turnos.",
+                      "Mantiene el equilibrio en un pie.", "Reconoce las partes de su cuerpo."],
+        P_COMUNICADORES: ["Describe imágenes con frases completas.", "Narra lo que hizo en el día.",
+                          "Reconoce las vocales.", "Dramatiza personajes de cuentos."],
+        P_DISFRUTAN: ["Cuenta objetos hasta el 10.", "Clasifica por color, forma y tamaño.",
+                      "Hace preguntas sobre lo que observa.", "Cuida la huerta escolar."],
     },
     "Jardín": {
-        "Comportamiento": ["Cumple con sus deberes escolares.", "Escucha con atención a sus compañeros.", "Respeta las normas de convivencia."],
-        "Dimensión Cognitiva": ["Cuenta y escribe números hasta el 50.", "Resuelve sumas sencillas con objetos.", "Ordena secuencias de tres o más pasos."],
-        "Dimensión Comunicativa": ["Reconoce y escribe las consonantes trabajadas.", "Lee sílabas y palabras sencillas.", "Escribe su nombre completo."],
-        "Dimensión Corporal": ["Salta la cuerda.", "Realiza circuitos de obstáculos.", "Maneja correctamente el lápiz."],
-        "Dimensión Espiritual": ["Conoce historias bíblicas sencillas.", "Ora en familia y en el colegio.", "Practica el perdón con sus compañeros."],
-        "Dimensión Estética": ["Dibuja la figura humana con sus partes.", "Interpreta canciones con instrumentos sencillos.", "Crea collages con materiales reciclados."],
-        "Dimensión Socio-Afectiva": ["Expresa sus emociones de forma adecuada.", "Trabaja en equipo con respeto.", "Asume pequeñas responsabilidades en el aula."],
-        "Emprendimiento": ["Identifica oficios y profesiones.", "Planea con ayuda un pequeño proyecto.", "Presenta su trabajo a los demás."],
-        "Lengua Inglesa": ["Names parts of the body.", "Identifies shapes and colors.", "Answers: What's your name? How old are you?"],
+        P_IDENTIDAD: ["Expresa sus emociones de forma adecuada.", "Trabaja en equipo con respeto.",
+                      "Asume pequeñas responsabilidades en el aula.", "Realiza circuitos de obstáculos con coordinación."],
+        P_COMUNICADORES: ["Escribe su nombre completo.", "Lee sílabas y palabras sencillas.",
+                          "Dibuja la figura humana con sus partes.", "Responde en inglés: What's your name? How old are you?"],
+        P_DISFRUTAN: ["Cuenta y escribe números hasta el 50.", "Resuelve sumas sencillas con objetos.",
+                      "Ordena secuencias de tres o más pasos.", "Propone ideas para resolver problemas del aula."],
+    },
+    "Transición": {
+        P_IDENTIDAD: ["Acoge y cumple los acuerdos de convivencia del grupo.", "Demuestra seguridad y respeto por sí mismo y por los demás.",
+                      "Resuelve conflictos con el diálogo.", "Controla sus movimientos en actividades de coordinación y equilibrio."],
+        P_COMUNICADORES: ["Lee con fluidez palabras con combinaciones.", "Crea cuentos cortos con inicio, nudo y final.",
+                          "Participa en conversaciones haciendo y respondiendo preguntas.", "Expresa sus emociones a través del arte y la música."],
+        P_DISFRUTAN: ["Resuelve problemas sencillos de suma y resta.", "Reconoce el reloj y el calendario para ubicarse en el tiempo.",
+                      "Formula hipótesis y las comprueba en experimentos sencillos.", "Explica con sus palabras lo que aprendió en un proyecto."],
     },
 }
 
@@ -249,14 +186,15 @@ class Command(BaseCommand):
             ("docente2", "Laura", "Méndez", "Directora de grupo", "Jardín"),
             ("docente3", "Diana", "Suárez", "Directora de grupo", "Prejardín"),
             ("docente4", "Natalia", "Ríos", "Directora de grupo", "Párvulos"),
-            ("docente5", "Andrés", "Cárdenas", "Docente de inglés", None),
-            ("docente6", "Julián", "Ortiz", "Docente de educación física", None),
+            ("docente5", "Andrés", "Cárdenas", "Docente de lenguaje e inglés", None),
+            ("docente6", "Julián", "Ortiz", "Docente de desarrollo corporal", None),
         ]
         docentes = {}
         for i, (un, nom, ape, cargo, _) in enumerate(personal):
             docentes[un] = usuario(un, rol="DOCENTE", documento=f"630000{11 + i}", first_name=nom, last_name=ape, email=f"{un}@colegio.local", cargo=cargo)
         directores = {nivel: docentes[un] for un, *_, nivel in personal if nivel}
-        ingles, fisica = docentes["docente5"], docentes["docente6"]
+        area = {"comunicacion": docentes["docente5"], "corporal": docentes["docente6"]}
+        fisica = area["corporal"]
         papa1 = usuario("padre1", rol="ACUDIENTE", first_name="Luis", last_name="Gómez", documento="91000001", email="padre1@correo.local")
         mama2 = usuario("madre2", rol="ACUDIENTE", first_name="Ana", last_name="Díaz", documento="91000002", email="madre2@correo.local")
         usuario("padre3", rol="ACUDIENTE", first_name="Pedro", last_name="Vega", documento="91000003")
@@ -269,9 +207,10 @@ class Command(BaseCommand):
                 trazos = [(20 + k * 55, r.randint(30, 130)) for k in range(9)]
                 Usuario.objects.filter(pk=u.pk).update(firma=procesar_firma(_firma_demo(trazos)), firma_actualizada=timezone.now())
 
-        # --- estructura: 4 niveles, 9 dimensiones y 4 años lectivos (3 terminados + el actual) + el siguiente
+        # --- estructura: 4 niveles, 3 propósitos y 4 años lectivos (3 terminados + el actual) + el siguiente
         grados = {n: Grado.objects.get_or_create(nombre=n, defaults={"orden": i})[0] for i, n in enumerate(NIVELES, start=1)}
-        dims = {n: Materia.objects.get_or_create(nombre=n, defaults={"orden": i})[0] for i, n in enumerate(LOGROS_TRANSICION, start=1)}
+        dims = {n: Materia.objects.get_or_create(nombre=n, defaults={"orden": i})[0] for i, (n, _) in enumerate(PROPOSITOS, start=1)}
+        quien = dict(PROPOSITOS)
         anios = {}
         for k in (-3, -2, -1, 0):
             a, _ = AnioLectivo.objects.get_or_create(nombre=str(y + k), defaults={"activo": k == 0})
@@ -300,17 +239,14 @@ class Command(BaseCommand):
                     Curso.objects.filter(pk=c.pk).update(director=c.director or directores[nivel], grado=c.grado or grados[nivel])
                 cursos[(k, nivel)] = c
                 for n, m in dims.items():
-                    prof = ingles if n == "Lengua Inglesa" else fisica if n == "Dimensión Corporal" else directores[nivel]
+                    prof = area.get(quien[n]) or directores[nivel]
                     AsignacionDocente.objects.update_or_create(curso=c, materia=m, defaults={"docente": prof})
 
         # --- evidencias de aprendizaje: se crean el primer año y se COPIAN a los siguientes (como lo haría el colegio)
         for nivel in NIVELES:
             primero = cursos[(-3, nivel)]
             if not EvidenciaAprendizaje.objects.filter(curso=primero).exists():
-                if nivel == "Transición":
-                    fuente = {n: [t for t, _ in lista] for n, lista in LOGROS_TRANSICION.items()}
-                else:
-                    fuente = LOGROS_NIVELES[nivel]
+                fuente = EVIDENCIAS[nivel]
                 EvidenciaAprendizaje.objects.bulk_create([
                     EvidenciaAprendizaje(curso=primero, materia=dims[n], texto=texto, orden=orden)
                     for n, lista in fuente.items() for orden, texto in enumerate(lista, start=1)
@@ -457,12 +393,12 @@ class Command(BaseCommand):
         if not Tarea.objects.exists():
             for nivel, c in actuales.items():
                 for dias, n, titulo, desc in [
-                    (1, "Dimensión Cognitiva", "Contar objetos de la casa", "Contar y dibujar 10 objetos."),
-                    (3, "Dimensión Comunicativa", "Leer un cuento en familia", "Dibujar el personaje favorito."),
-                    (6, "Dimensión Estética", "Traer material reciclable", "Tubos de papel y tapas."),
+                    (1, P_DISFRUTAN, "Contar objetos de la casa", "Contar y dibujar 10 objetos."),
+                    (3, P_COMUNICADORES, "Leer un cuento en familia", "Dibujar el personaje favorito."),
+                    (6, P_DISFRUTAN, "Traer material reciclable", "Tubos de papel y tapas."),
                 ]:
                     Tarea.objects.create(curso=c, materia=dims[n], titulo=titulo, descripcion=desc, fecha_entrega=hoy + timedelta(days=dias), creada_por=c.director)
-                Tarea.objects.create(curso=c, materia=dims["Dimensión Corporal"], titulo="Ropa cómoda para circuito", fecha_entrega=hoy + timedelta(days=2), creada_por=fisica)
+                Tarea.objects.create(curso=c, materia=dims[P_IDENTIDAD], titulo="Ropa cómoda para circuito", fecha_entrega=hoy + timedelta(days=2), creada_por=fisica)
 
         # --- observador
         if not Observacion.objects.exists():
@@ -528,5 +464,5 @@ class Command(BaseCommand):
         self.stdout.write(f"Se ingresa con la cédula. Clave de todos: {CLAVE}")
         self.stdout.write("  Familias: 91000001 padre1 (Sofía, 4 años en el colegio, y Mateo) · 91000002 madre2 · 91000004 madre4 · 91000005 padre5 · 91000003 padre3 (sin estudiantes)")
         self.stdout.write("  Personal: 63000001 secretaria · 63000002 rectora · 63000011 docente (Transición) · 63000012 docente2 (Jardín) · "
-                          "63000013 docente3 (Prejardín) · 63000014 docente4 (Párvulos) · 63000015 docente5 (inglés) · 63000016 docente6 (ed. física)")
+                          "63000013 docente3 (Prejardín) · 63000014 docente4 (Párvulos) · 63000015 docente5 (lenguaje e inglés) · 63000016 docente6 (desarrollo corporal)")
         self.stdout.write("  Superusuario: escribe «admin» (no tiene cédula)")
