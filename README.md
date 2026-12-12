@@ -268,9 +268,12 @@ usan la clave pública `Demo-12345-xyz`: no cargues datos reales mientras la dem
 
 Cada noche la plataforma saca una copia de **todos los datos** y la deja en una carpeta de tu Google Drive:
 
-- `copia_AAAA-MM-DD.xlsx`: un Excel para mirar. Las dos primeras hojas son:
+- `copia_AAAA-MM-DD.xlsx`: un Excel para mirar. Las tres primeras hojas son:
   - **Estudiantes por año**: una fila por niño y año (si estuvo varios años, aparece una vez por año), con su grado,
     curso, datos, acudiente principal (y los demás) y, por propósito y periodo, las evidencias logradas («3 de 5»).
+  - **Evidencias por estudiante**: el detalle de ese «3 de 5». Una fila por niño, año y evidencia de aprendizaje
+    (con su propósito y el texto completo), y una columna por periodo: «Logrado» (verde), «En proceso» (amarillo)
+    o vacío si aún no se califica. Con el filtro de Excel se ve un niño, un curso o un propósito.
   - **Pensiones**: una fila por niño y año, con los meses en columnas: «Pagado» (verde), «No pagado» (rojo),
     «Exento» o vacío si ese mes no se cobra.
 

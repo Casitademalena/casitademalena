@@ -97,13 +97,15 @@ def generar_excel():
     titulo = Font(bold=True, color="FFFFFF")
     fondo = PatternFill("solid", fgColor="16243A")
     n_estudiantes = _hoja_estudiantes(wb.create_sheet("Estudiantes por año"), titulo, fondo)
+    n_evidencias = _hoja_evidencias(wb.create_sheet("Evidencias por estudiante"), titulo, fondo)
     n_pensiones = _hoja_pensiones(wb.create_sheet("Pensiones"), titulo, fondo)
     resumen = wb.create_sheet("Resumen")
     resumen.append(["Copia de seguridad", timezone.localtime().strftime("%Y-%m-%d %H:%M")])
     resumen.append([])
     resumen.append(["Hoja", "Filas"])
-    filas_resumen = [["Estudiantes por año", n_estudiantes], ["Pensiones", n_pensiones]]
-    usados = {"resumen", "estudiantes por año", "pensiones"}
+    filas_resumen = [["Estudiantes por año", n_estudiantes], ["Evidencias por estudiante", n_evidencias],
+                     ["Pensiones", n_pensiones]]
+    usados = {"resumen", "estudiantes por año", "evidencias por estudiante", "pensiones"}
     nombres = {}  # modelo → {id: nombre legible}, para mostrar nombres en vez de números
 
     for modelo in modelos():
@@ -243,6 +245,57 @@ def _hoja_estudiantes(hoja, fuente, fondo):
                 fila.append(f"{par[0]} de {total_ev.get((m.curso_id, prop.pk), par[1])}" if par else None)
         hoja.append(fila)
     return len(matriculas)
+
+
+def _hoja_evidencias(hoja, fuente, fondo):
+    """
+    Una fila por niño, año y evidencia de aprendizaje de su curso, con la calificación de cada periodo en columnas:
+    «Logrado» (verde), «En proceso» (amarillo) o vacío si aún no se califica. Es el detalle del «3 de 5».
+    """
+    from openpyxl.cell import WriteOnlyCell
+
+    from academico.models import CalificacionEvidencia, EvidenciaAprendizaje, Periodo
+
+    matriculas = _matriculas_ordenadas()
+    numeros = sorted(set(Periodo.objects.values_list("numero", flat=True)))
+    por_curso = {}
+    for ev in EvidenciaAprendizaje.objects.select_related("materia").order_by(
+            "materia__orden", "materia__nombre", "orden", "id"):
+        por_curso.setdefault(ev.curso_id, []).append(ev)
+    valores = {}
+    for mat_id, ev_id, numero, valor in CalificacionEvidencia.objects.values_list(
+            "matricula_id", "evidencia_id", "periodo__numero", "valor").iterator(chunk_size=2000):
+        valores[(mat_id, ev_id, numero)] = valor
+    verde = PatternFill("solid", fgColor="D9EAD3")
+    amarillo = PatternFill("solid", fgColor="FFF2CC")
+    nombres = dict(CalificacionEvidencia.Valor.choices)
+
+    encabezados = ["Año", "Curso", "Apellidos", "Nombres", "Documento", "Propósito", "N.º", "Evidencia de aprendizaje"]
+    encabezados += [f"Periodo {p}" for p in numeros]
+    _encabezados(hoja, encabezados, fuente, fondo, [7, 16, 20, 20, 13, 24, 5, 60] + [12] * len(numeros))
+
+    n = 0
+    for m in matriculas:
+        e = m.estudiante
+        base = [_texto_celda(x) for x in (m.curso.anio.nombre, m.curso.nombre, e.apellidos, e.nombres, e.documento)]
+        numero_ev, anterior = 0, None
+        for ev in por_curso.get(m.curso_id, []):
+            numero_ev = numero_ev + 1 if ev.materia_id == anterior else 1
+            anterior = ev.materia_id
+            fila = base + [_texto_celda(ev.materia.nombre), numero_ev, _texto_celda(ev.texto)]
+            for p in numeros:
+                valor = valores.get((m.pk, ev.pk, p))
+                if valor is None:
+                    fila.append(None)
+                    continue
+                c = WriteOnlyCell(hoja, value=nombres.get(valor, valor))
+                c.fill = verde if valor == CalificacionEvidencia.Valor.LOGRADO else amarillo
+                fila.append(c)
+            hoja.append(fila)
+            n += 1
+    from openpyxl.utils import get_column_letter
+    hoja.auto_filter.ref = f"A1:{get_column_letter(len(encabezados))}{n + 1}"  # flechitas para filtrar por niño o propósito
+    return n
 
 
 def _hoja_pensiones(hoja, fuente, fondo):
