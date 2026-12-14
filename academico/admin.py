@@ -4,12 +4,14 @@ from django.db.models import Exists, OuterRef, Q
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.utils import timezone
-from django.utils.html import format_html
+from django.utils.html import format_html, format_html_join
+from django.utils.safestring import mark_safe
 
 from .imagenes import procesar_foto, procesar_logo, validar_imagen
+from .propositos import sincronizar_curso, sincronizar_grados
 from .models import (
     AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, ConfiguracionColegio, Curso, Estudiante,
-    EvidenciaAprendizaje, ExportacionLog, FotoEstudiante, Grado, InformePeriodo, Materia, Matricula, Observacion,
+    EvidenciaAprendizaje, EvidenciaGrado, ExportacionLog, FotoEstudiante, Grado, InformePeriodo, Materia, Matricula, Observacion,
     Periodo, Prematricula, Tarea, Vinculo,
 )
 
@@ -87,80 +89,13 @@ class AnioLectivoAdmin(admin.ModelAdmin):
             self.message_user(request, "Se crearon los 4 periodos del año. Ajusta sus fechas y días de clase en «Periodos».")
 
 
-@admin.register(Grado)
-class GradoAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "orden")
+# ---------------------------------------------------------------- propósitos por grado
+def _avisar(admin_obj, request, avisos):
+    for texto in avisos:
+        admin_obj.message_user(request, texto, messages.WARNING)
 
 
-def leer_propositos(texto):
-    """
-    «Propósito» en una línea y sus evidencias debajo, empezando con guion. Devuelve [(propósito, [evidencias])],
-    o None si hay una evidencia sin propósito encima.
-    """
-    salida = []
-    for linea in (texto or "").splitlines():
-        linea = linea.strip()
-        if not linea:
-            continue
-        if linea[:1] in "-•*–":
-            ev = linea.lstrip("-•*– ").strip()
-            if not salida:
-                return None
-            if ev:
-                salida[-1][1].append(ev)
-        else:
-            salida.append((linea[:255], []))
-    return salida
-
-
-def leer_evidencias(texto):
-    return [x.strip().lstrip("-•*– ").strip() for x in (texto or "").splitlines() if x.strip().lstrip("-•*– ").strip()]
-
-
-def _ultimo_orden(curso, materia):
-    return EvidenciaAprendizaje.objects.filter(curso=curso, materia=materia).order_by("-orden").values_list("orden", flat=True).first() or 0
-
-
-def agregar_evidencias(curso, materia, textos):
-    base = _ultimo_orden(curso, materia)
-    for i, texto in enumerate(textos, start=1):
-        EvidenciaAprendizaje.objects.create(curso=curso, materia=materia, texto=texto, orden=base + i)
-
-
-class EvidenciasFormSet(forms.BaseInlineFormSet):
-    def clean(self):
-        super().clean()
-        for f in self.deleted_forms:
-            if f.instance.pk and f.instance.calificaciones.exists():
-                raise forms.ValidationError(
-                    f"«{f.instance.texto[:60]}» ya está calificada y no se puede borrar: el boletín la necesita.")
-
-
-class EvidenciasDelCursoInline(admin.TabularInline):
-    """Las evidencias de cada propósito, dentro del mismo curso. Solo la administración las crea o cambia."""
-
-    model = EvidenciaAprendizaje
-    formset = EvidenciasFormSet
-    fields = ("materia", "texto", "orden")
-    extra = 3
-    verbose_name = "evidencia de aprendizaje"
-    verbose_name_plural = "Evidencias de aprendizaje del curso (cada una pertenece a un propósito)"
-
-    def formfield_for_dbfield(self, db_field, request, **kwargs):
-        if db_field.name == "texto":
-            kwargs["widget"] = forms.Textarea(attrs={"rows": 2, "cols": 55})
-        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
-        if db_field.name in ("materia", "curso") and campo is not None:
-            # Sin los botones de editar/añadir/ver al lado: la tabla queda angosta y clara.
-            campo.widget = getattr(campo.widget, "widget", campo.widget)
-            campo.widget.attrs["style"] = "max-width: 22em"
-        return campo
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "materia":
-            kwargs["queryset"] = Materia.objects.filter(activa=True)
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
-
+class SoloAdminInline(admin.TabularInline):
     def has_view_permission(self, request, obj=None):
         return es_admin(request.user)
 
@@ -174,99 +109,114 @@ class EvidenciasDelCursoInline(admin.TabularInline):
         return es_admin(request.user)
 
 
+class EvidenciasGradoFormSet(forms.BaseInlineFormSet):
+    def clean(self):
+        super().clean()
+        for f in self.deleted_forms:
+            if f.instance.pk and CalificacionEvidencia.objects.filter(evidencia__origen=f.instance).exists():
+                raise forms.ValidationError(
+                    f"«{f.instance.texto[:60]}» ya está calificada en un curso y no se puede borrar: el boletín la necesita.")
+
+
+class EvidenciasGradoInline(SoloAdminInline):
+    model = EvidenciaGrado
+    formset = EvidenciasGradoFormSet
+    extra = 3
+    verbose_name = "evidencia de aprendizaje"
+
+    def formfield_for_dbfield(self, db_field, request, **kwargs):
+        if db_field.name == "texto":
+            kwargs["widget"] = forms.Textarea(attrs={"rows": 2, "cols": 55})
+        campo = super().formfield_for_dbfield(db_field, request, **kwargs)
+        if db_field.name in ("materia", "grado") and campo is not None:
+            # Sin los botones de editar/añadir/ver al lado: la tabla queda angosta y clara.
+            campo.widget = getattr(campo.widget, "widget", campo.widget)
+            campo.widget.attrs["style"] = "max-width: 22em"
+        return campo
+
+
+class EvidenciasDelGradoInline(EvidenciasGradoInline):
+    fields = ("materia", "texto", "orden")
+    verbose_name_plural = "Evidencias de aprendizaje del grado (cada una pertenece a un propósito)"
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "materia":
+            kwargs["queryset"] = Materia.objects.filter(activa=True)
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+
+
+class GradoForm(forms.ModelForm):
+    class Meta:
+        model = Grado
+        fields = ("nombre", "orden", "propositos")
+        widgets = {"propositos": forms.CheckboxSelectMultiple}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        actuales = list(self.instance.propositos.values_list("pk", flat=True)) if self.instance.pk else []
+        self.fields["propositos"].queryset = Materia.objects.filter(Q(activa=True) | Q(pk__in=actuales))
+        self.fields["propositos"].help_text = ("Marca los propósitos que se evalúan en este grado. Todos los cursos del grado "
+                                               "los llevan, con las evidencias de la tabla de abajo.")
+
+
+@admin.register(Grado)
+class GradoAdmin(admin.ModelAdmin):
+    """En el grado se ve y se edita qué propósitos y evidencias tiene. Sus cursos los heredan."""
+
+    form = GradoForm
+    list_display = ("nombre", "orden", "lista_propositos", "total_evidencias")
+    fieldsets = (
+        (None, {"fields": ("nombre", "orden")}),
+        ("Propósitos del grado", {"fields": ("propositos",)}),
+    )
+    inlines = [EvidenciasDelGradoInline]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("propositos", "evidencias")
+
+    @admin.display(description="propósitos")
+    def lista_propositos(self, obj):
+        return format_html_join(mark_safe("<br>"), "{}", ((p.nombre,) for p in obj.propositos.all())) or "—"
+
+    @admin.display(description="evidencias")
+    def total_evidencias(self, obj):
+        return len(obj.evidencias.all())
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        grado = form.instance
+        # Una evidencia escrita para un propósito que no estaba marcado lo agrega al grado.
+        grado.propositos.add(*set(grado.evidencias.values_list("materia_id", flat=True)))
+        _avisar(self, request, sincronizar_grados([grado]))
+
+
 class CursoForm(forms.ModelForm):
-    """Al crear o editar un curso se le pueden poner varios propósitos de una vez."""
-
-    propositos = forms.ModelMultipleChoiceField(
-        queryset=Materia.objects.none(), required=False, widget=forms.CheckboxSelectMultiple, label="Propósitos del curso",
-        help_text="Marca todos los propósitos que se evalúan en este curso. Sus evidencias de aprendizaje se escriben abajo, "
-                  "en «Evidencias de aprendizaje del curso».",
-    )
-    nuevos_propositos = forms.CharField(
-        required=False, widget=forms.Textarea(attrs={"rows": 3}), label="Propósitos nuevos",
-        help_text="Si un propósito no está en la lista, escríbelo aquí y se crea. Debajo de cada propósito escribe sus "
-                  "evidencias de aprendizaje, una por línea, empezando con guion (-). Ejemplo:<br>"
-                  "Los niños y las niñas construyen su identidad…<br>- Reconoce su nombre y el de sus compañeros.<br>"
-                  "- Expresa lo que siente.",
-    )
-    docente_propositos = forms.ModelChoiceField(
-        queryset=None, required=False, label="Docente que los califica",
-        help_text="Para los propósitos que se agreguen. Si lo dejas vacío, quedan con el director(a) de grupo. "
-                  "Luego puedes cambiar el docente de cada uno en Panel → Docentes.",
-    )
-
     class Meta:
         model = Curso
         fields = ("anio", "nombre", "grado", "jornada", "sede", "director")
 
-    def __init__(self, *args, **kwargs):
-        from cuentas.models import Usuario
-        super().__init__(*args, **kwargs)
-        asignados = list(AsignacionDocente.objects.filter(curso=self.instance).values_list("materia_id", flat=True)) if self.instance.pk else []
-        self.fields["propositos"].queryset = Materia.objects.filter(Q(activa=True) | Q(pk__in=asignados))
-        self.fields["propositos"].initial = asignados
-        self.fields["docente_propositos"].queryset = Usuario.objects.filter(rol="DOCENTE", is_active=True)
-
-    def clean(self):
-        datos = super().clean()
-        nuevos = leer_propositos(datos.get("nuevos_propositos"))
-        if nuevos is None:
-            raise forms.ValidationError("En «Propósitos nuevos», escribe primero el propósito y debajo sus evidencias con guion (-).")
-        datos["nuevos_lista"] = nuevos
-        hay_nuevos = bool(nuevos) or bool(set(p.pk for p in datos.get("propositos") or []) - set(self.fields["propositos"].initial or []))
-        if hay_nuevos and not (datos.get("docente_propositos") or datos.get("director")):
-            raise forms.ValidationError("Elige el director(a) de grupo o el docente que califica los propósitos.")
-        return datos
-
 
 @admin.register(Curso)
 class CursoAdmin(admin.ModelAdmin):
+    """Los propósitos del curso son los de su grado: se editan en Grados o en Propósitos, no aquí."""
+
     form = CursoForm
     list_display = ("nombre", "grado", "jornada", "anio", "director")
     list_filter = ("anio", "grado")
     search_fields = ("nombre",)
-    fieldsets = (
-        (None, {"fields": ("anio", "nombre", "grado", "jornada", "sede", "director")}),
-        ("Propósitos", {"fields": ("propositos", "nuevos_propositos", "docente_propositos")}),
-    )
-    inlines = [EvidenciasDelCursoInline]
 
-
-    def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
-        curso, d = form.instance, form.cleaned_data
-        docente = d.get("docente_propositos") or curso.director
-        elegidos = {m.pk for m in d.get("propositos") or []}
-        for nombre, evidencias in d.get("nuevos_lista", []):
-            m = Materia.objects.filter(nombre__iexact=nombre).first()
-            if m is None:
-                orden = (Materia.objects.order_by("-orden").values_list("orden", flat=True).first() or 0) + 1
-                m = Materia.objects.create(nombre=nombre, orden=orden)
-            elegidos.add(m.pk)
-            agregar_evidencias(curso, m, evidencias)
-        # Si se escribió una evidencia de un propósito que no estaba marcado, el propósito entra al curso.
-        elegidos |= set(EvidenciaAprendizaje.objects.filter(curso=curso).values_list("materia_id", flat=True))
-        from .cursos import sincronizar_propositos
-        for nombre in sincronizar_propositos(curso, elegidos, docente):
-            self.message_user(request, f"«{nombre}» ya tiene calificaciones en este curso y se dejó.", messages.WARNING)
-
-
-def cursos_del_grado(grados):
-    """Cursos del año activo de esos grados: todos los cursos de un mismo grado llevan los mismos propósitos."""
-    return Curso.objects.filter(anio__activo=True, grado__in=grados).order_by("grado__orden", "nombre")
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        _avisar(self, request, sincronizar_curso(obj))
 
 
 class PropositoForm(forms.ModelForm):
-    """Un propósito se evalúa por grado: se agrega a todos los cursos del año activo de los grados marcados."""
+    """Un propósito se crea aquí y se asigna a grados: todos los cursos de esos grados lo llevan."""
 
     grados = forms.ModelMultipleChoiceField(
         queryset=Grado.objects.all(), required=False, widget=forms.CheckboxSelectMultiple, label="Grados donde se evalúa",
-        help_text="Se agrega a todos los cursos del año activo de cada grado marcado. Sus evidencias de aprendizaje se "
-                  "escriben en la tabla de abajo; las nuevas se copian a los demás cursos del mismo grado.",
-    )
-    docente = forms.ModelChoiceField(
-        queryset=None, required=False, label="Docente que lo califica",
-        help_text="Para los cursos que aún no tienen este propósito. Si lo dejas vacío, queda con el director(a) de grupo.",
+        help_text="Todos los cursos de cada grado marcado llevan este propósito. Sus evidencias de aprendizaje se escriben "
+                  "en la tabla de abajo, una por grado.",
     )
 
     class Meta:
@@ -275,80 +225,52 @@ class PropositoForm(forms.ModelForm):
         widgets = {"nombre": forms.Textarea(attrs={"rows": 3, "cols": 80})}
 
     def __init__(self, *args, **kwargs):
-        from cuentas.models import Usuario
         super().__init__(*args, **kwargs)
-        self.fields["docente"].queryset = Usuario.objects.filter(rol="DOCENTE", is_active=True)
         if self.instance.pk:
-            con = set(AsignacionDocente.objects.filter(materia=self.instance, curso__anio__activo=True)
-                      .values_list("curso__grado_id", flat=True))
-            self.fields["grados"].initial = [g for g in con if g]
-
-    def clean(self):
-        datos = super().clean()
-        sin_docente = [c for c in cursos_del_grado(datos.get("grados") or []) if not c.director_id and not datos.get("docente")
-                       and not (self.instance.pk and AsignacionDocente.objects.filter(curso=c, materia=self.instance).exists())]
-        if sin_docente:
-            self.add_error("docente", f"«{sin_docente[0]}» no tiene director(a) de grupo: elige quién califica.")
-        return datos
+            self.fields["grados"].initial = list(self.instance.grados.values_list("pk", flat=True))
 
 
-class EvidenciasDelPropositoInline(EvidenciasDelCursoInline):
-    fields = ("curso", "texto", "orden")
-    extra = 0
-    verbose_name_plural = "Evidencias de aprendizaje de este propósito en el año activo (por curso)"
-
-    def get_queryset(self, request):
-        # Los años anteriores quedan como están (sus boletines ya se emitieron).
-        return super().get_queryset(request).filter(curso__anio__activo=True).select_related("curso__anio", "materia")
-
-    def formfield_for_foreignkey(self, db_field, request, **kwargs):
-        if db_field.name == "curso":
-            kwargs["queryset"] = Curso.objects.filter(anio__activo=True).select_related("anio").order_by("grado__orden", "nombre")
-        return super().formfield_for_foreignkey(db_field, request, **kwargs)
+class EvidenciasDelPropositoInline(EvidenciasGradoInline):
+    fields = ("grado", "texto", "orden")
+    verbose_name_plural = "Evidencias de aprendizaje de este propósito (por grado)"
 
 
 @admin.register(Materia)
 class MateriaAdmin(admin.ModelAdmin):
-    """En la escuela se llaman «propósitos». Cada uno tiene sus evidencias de aprendizaje (subcategoría)."""
+    """En la escuela se llaman «propósitos». Se crean aquí con sus evidencias y se asignan a grados."""
 
     form = PropositoForm
-    list_display = ("nombre", "orden", "activa", "total_evidencias")
+    list_display = ("nombre", "orden", "activa", "lista_grados", "total_evidencias")
     list_editable = ("orden", "activa")
-    list_filter = ("activa",)
+    list_filter = ("activa", "grados")
     search_fields = ("nombre",)
     fieldsets = (
         ("Propósito", {"fields": ("nombre", "orden", "activa")}),
-        ("Grados y docente", {"fields": ("grados", "docente")}),
+        ("Grados", {"fields": ("grados",)}),
     )
     inlines = [EvidenciasDelPropositoInline]
 
-    @admin.display(description="evidencias (año activo)")
-    def total_evidencias(self, obj):
-        return obj.evidencias.filter(curso__anio__activo=True).count()
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("grados", "evidencias_grado")
 
+    @admin.display(description="grados")
+    def lista_grados(self, obj):
+        return ", ".join(g.nombre for g in obj.grados.all()) or "—"
+
+    @admin.display(description="evidencias")
+    def total_evidencias(self, obj):
+        return len(obj.evidencias_grado.all())
 
     def save_related(self, request, form, formsets, change):
-        materia, d = form.instance, form.cleaned_data
-        docente = d.get("docente")
-        nuevas = []
-        for fs in formsets:
-            if fs.model is EvidenciaAprendizaje:
-                nuevas = [f for f in fs.forms if f.instance.pk is None and f.has_changed() and f not in fs.deleted_forms]
+        materia = form.instance
+        antes = set(materia.grados.all()) if change else set()
         super().save_related(request, form, formsets, change)
-        cursos = set(cursos_del_grado(d.get("grados") or []))
-        # Una evidencia nueva se copia a los demás cursos del mismo grado (todos llevan los mismos propósitos).
-        for f in nuevas:
-            ev = f.instance
-            if not ev.pk:
-                continue
-            cursos.add(ev.curso)
-            for otro in Curso.objects.filter(anio=ev.curso.anio, grado=ev.curso.grado).exclude(pk=ev.curso_id) if ev.curso.grado_id else []:
-                cursos.add(otro)
-                if not EvidenciaAprendizaje.objects.filter(curso=otro, materia=materia, texto=ev.texto).exists():
-                    EvidenciaAprendizaje.objects.create(curso=otro, materia=materia, texto=ev.texto, orden=ev.orden)
-        for curso in cursos:
-            if not AsignacionDocente.objects.filter(curso=curso, materia=materia).exists() and (docente or curso.director):
-                AsignacionDocente.objects.create(curso=curso, materia=materia, docente=docente or curso.director)
+        grados = set(form.cleaned_data.get("grados") or [])
+        # Una evidencia escrita para un grado que no estaba marcado agrega el propósito a ese grado.
+        grados |= set(Grado.objects.filter(evidencias__materia=materia))
+        materia.grados.set(grados)
+        _avisar(self, request, sincronizar_grados(grados | antes))
+
 
 
 @admin.register(AsignacionDocente)
@@ -636,16 +558,24 @@ class SoloAdministracion:
 
 @admin.register(EvidenciaAprendizaje)
 class EvidenciaAprendizajeAdmin(SoloAdministracion, admin.ModelAdmin):
-    """El trabajo diario se hace en Panel → Boletines → curso → Propósitos y evidencias. Aquí, consulta y ajustes masivos."""
+    """
+    Solo consulta: la copia de cada evidencia en cada curso, la que se califica. Las evidencias se editan en
+    Grados o en Propósitos y los cursos se ponen al día solos.
+    """
 
     list_display = ("texto", "materia", "curso", "orden")
     list_select_related = ("materia", "curso__anio")
-    list_filter = ("curso__anio", "curso", "materia")
+    list_filter = ("curso__anio", "curso__grado", "materia")
     search_fields = ("texto",)
 
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
     def has_delete_permission(self, request, obj=None):
-        # Una evidencia ya calificada no se borra (los boletines la necesitan).
-        return es_admin(request.user) and not (obj and obj.calificaciones.exists())
+        return False
 
 
 @admin.register(CalificacionEvidencia)

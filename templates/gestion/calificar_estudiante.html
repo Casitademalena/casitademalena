@@ -56,7 +56,7 @@
         {% endif %}
       </fieldset>
       {% empty %}
-      <p class="ayuda" style="margin:0">Este propósito aún no tiene evidencias de aprendizaje. {% if es_admin %}<a href="{% url 'g_evidencias' curso.pk %}?periodo={{ periodo.pk }}">Créalas aquí</a>.{% else %}La rectoría o la secretaría las crean.{% endif %}</p>
+      <p class="ayuda" style="margin:0">Este propósito aún no tiene evidencias de aprendizaje. {% if es_admin %}Créalas en <a href="{% url 'g_evidencias' curso.pk %}">el grado del curso</a>.{% else %}La rectoría o la secretaría las crean en el grado.{% endif %}</p>
       {% endfor %}
     </div>
   </section>

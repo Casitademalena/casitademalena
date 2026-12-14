@@ -15,7 +15,7 @@ from pagos import servicio as pagos
 from pagos.models import ConfiguracionPension, Pago
 
 from .models import (
-    AnioLectivo, AsignacionDocente, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
+    AnioLectivo, AsignacionDocente, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, EvidenciaGrado,
     Grado, InformePeriodo, Materia, Matricula, Periodo, Prematricula, Vinculo,
 )
 
@@ -26,13 +26,19 @@ def sin_filas(total=0, iniciales=0):
             "evidencias-MIN_NUM_FORMS": 0, "evidencias-MAX_NUM_FORMS": 1000}
 
 
-def filas_existentes(curso=None, materia=None):
-    evs = EvidenciaAprendizaje.objects.filter(**({"curso": curso} if curso else {"materia": materia})).order_by("pk")
+def filas_grado(grado=None, materia=None):
+    """Filas de evidencias del grado (inline de Grados o de Propósitos) tal como las manda el formulario."""
+    evs = EvidenciaGrado.objects.filter(**({"grado": grado} if grado else {"materia": materia})).order_by("pk")
     datos = sin_filas(len(evs), len(evs))
     for i, e in enumerate(evs):
-        datos.update({f"evidencias-{i}-id": e.pk, f"evidencias-{i}-materia": e.materia_id, f"evidencias-{i}-curso": e.curso_id,
+        datos.update({f"evidencias-{i}-id": e.pk, f"evidencias-{i}-materia": e.materia_id, f"evidencias-{i}-grado": e.grado_id,
                       f"evidencias-{i}-texto": e.texto, f"evidencias-{i}-orden": e.orden})
-    return datos
+    return datos if grado else de_proposito(datos)
+
+
+def de_proposito(datos):
+    """En el formulario de Propósitos la tabla de evidencias se llama «evidencias_grado»."""
+    return {k.replace("evidencias-", "evidencias_grado-", 1) if k.startswith("evidencias-") else k: v for k, v in datos.items()}
 
 
 class Base(TestCase):
@@ -64,6 +70,11 @@ class Base(TestCase):
         cls.e1 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.cog, texto="Cuenta hasta 100", orden=1)
         cls.e2 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.cog, texto="Escribe números", orden=2)
         cls.e3 = EvidenciaAprendizaje.objects.create(curso=cls.curso, materia=cls.ing, texto="Says hello and goodbye", orden=1)
+        # Los propósitos y evidencias son del grado; las del curso son su copia.
+        cls.grado.propositos.add(cls.cog, cls.ing)
+        for ev in (cls.e1, cls.e2, cls.e3):
+            ev.origen = EvidenciaGrado.objects.create(grado=cls.grado, materia=ev.materia, texto=ev.texto, orden=ev.orden)
+            ev.save()
 
     def entrar(self, u):
         self.client.login(username=u, password="x")
@@ -223,36 +234,25 @@ class BoletinDescriptivoTest(Base):
         self.assertContains(r, "data:image/png;base64,")
         self.assertContains(r, "BORRADOR")  # aún no aprobado
 
-    def test_solo_la_administracion_crea_evidencias(self):
+    def test_propositos_y_evidencias_llevan_al_grado(self):
         url = reverse("g_evidencias", args=[self.curso.pk])
         self.entrar("prof")
-        r = self.client.get(url)
-        self.assertContains(r, "Escribe números")
-        self.assertContains(r, "Solo consulta")
-        self.assertEqual(self.client.post(url, {"accion": "guardar", f"nuevas_{self.cog.pk}": "Otra"}).status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 403)
         self.entrar("sec")
-        self.client.post(url, {"accion": "guardar", f"ev_{self.e2.pk}": "Escribe números hasta 50",
-                               f"nuevas_{self.cog.pk}": "- Suma con objetos\n\nResta con objetos"})
-        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=self.curso, materia=self.cog).values_list("texto", flat=True)),
-                         ["Cuenta hasta 100", "Escribe números hasta 50", "Suma con objetos", "Resta con objetos"])
-
-    def test_nuevo_proposito_con_varias_evidencias(self):
-        self.entrar("sec")
-        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {
-            "accion": "nuevo_proposito", "nombre": "Disfrutan aprender", "docente": self.prof.pk,
-            "evidencias_nuevas": "Explora su entorno\nHace preguntas\nPropone soluciones"})
-        prop = Materia.objects.get(nombre="Disfrutan aprender")
-        self.assertEqual(EvidenciaAprendizaje.objects.filter(curso=self.curso, materia=prop).count(), 3)
-        self.assertEqual(AsignacionDocente.objects.get(curso=self.curso, materia=prop).docente, self.prof)
-        # Sin evidencias no se crea
-        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {"accion": "nuevo_proposito", "nombre": "Vacío", "evidencias_nuevas": ""})
-        self.assertFalse(Materia.objects.filter(nombre="Vacío").exists())
+        self.assertRedirects(self.client.get(url), reverse("admin:academico_grado_change", args=[self.grado.pk]),
+                             fetch_redirect_response=False)
 
     def test_evidencia_calificada_no_se_borra(self):
         self.calificar_todo()
-        self.entrar("sec")
-        self.client.post(reverse("g_evidencias", args=[self.curso.pk]), {"accion": "guardar", f"del_{self.e1.pk}": "1"})
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        datos = {"nombre": self.grado.nombre, "orden": self.grado.orden, "propositos": [self.cog.pk, self.ing.pk],
+                 **filas_grado(self.grado)}
+        indice = next(k for k, v in datos.items() if k.endswith("-id") and v == self.e1.origen_id).split("-")[1]
+        datos[f"evidencias-{indice}-DELETE"] = "on"
+        r = self.client.post(reverse("admin:academico_grado_change", args=[self.grado.pk]), datos)
+        self.assertEqual(r.status_code, 200)
         self.assertTrue(EvidenciaAprendizaje.objects.filter(pk=self.e1.pk).exists())
+        self.assertTrue(EvidenciaGrado.objects.filter(pk=self.e1.origen_id).exists())
 
     def test_mismas_evidencias_en_todos_los_periodos(self):
         self.entrar("prof")
@@ -260,12 +260,15 @@ class BoletinDescriptivoTest(Base):
             r = self.client.get(reverse("g_calificar_estudiante", args=[self.curso.pk, self.m_ana.pk]) + f"?periodo={p.pk}")
             self.assertContains(r, "Cuenta hasta 100")
 
-    def test_copiar_evidencias_de_otro_curso(self):
-        b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado)
+    def test_curso_nuevo_del_grado_hereda_propositos_y_evidencias(self):
         self.entrar("sec")
-        self.client.post(reverse("g_evidencias", args=[b.pk]), {"accion": "copiar", "origen": self.curso.pk})
-        self.assertEqual(EvidenciaAprendizaje.objects.filter(curso=b).count(), 3)
-        self.assertEqual(AsignacionDocente.objects.get(curso=b, materia=self.ing).docente, self.prof2)
+        self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
+            "nombre": "Transición B", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk})
+        b = Curso.objects.get(nombre="Transición B")
+        self.assertEqual(sorted(EvidenciaAprendizaje.objects.filter(curso=b).values_list("texto", flat=True)),
+                         ["Cuenta hasta 100", "Escribe números", "Says hello and goodbye"])
+        self.assertEqual(set(AsignacionDocente.objects.filter(curso=b).values_list("materia_id", "docente_id")),
+                         {(self.cog.pk, self.prof2.pk), (self.ing.pk, self.prof2.pk)})
 
     def test_imprimir_curso(self):
         self.entrar("sec")
@@ -274,7 +277,7 @@ class BoletinDescriptivoTest(Base):
 
 
 class CursosModuloTest(Base):
-    """Módulo «Cursos» del panel: por año, crear el curso, marcar propósitos y agregar o quitar niños."""
+    """Módulo «Cursos» del panel: por año, crear el curso y agregar o quitar niños. Sin propósitos: son del grado."""
 
     def test_solo_administracion(self):
         self.entrar("prof")
@@ -289,16 +292,14 @@ class CursosModuloTest(Base):
         self.assertNotContains(self.client.get(reverse("g_boletines")), "a otro año")
         self.assertContains(self.client.get(reverse("g_cursos")), "Nuevo curso en 2026")
 
-    def test_crear_curso_con_propositos_y_niños(self):
+    def test_crear_curso_y_agregar_niños(self):
         self.entrar("sec")
         r = self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
-            "nombre": "Párvulos A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk,
-            "propositos": [self.cog.pk, self.ing.pk]})
+            "nombre": "Párvulos A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk})
         c = Curso.objects.get(nombre="Párvulos A")
         self.assertRedirects(r, reverse("g_curso", args=[c.pk]))
         self.assertEqual(c.anio, self.anio)
-        self.assertEqual(set(AsignacionDocente.objects.filter(curso=c).values_list("materia_id", "docente_id")),
-                         {(self.cog.pk, self.prof2.pk), (self.ing.pk, self.prof2.pk)})
+        self.assertNotContains(self.client.get(reverse("g_curso", args=[c.pk])), "ropósito")
         nuevo = Estudiante.objects.create(documento="9", nombres="Leo", apellidos="Nuevo", fecha_nacimiento=date(2022, 1, 1))
         r = self.client.get(reverse("g_curso", args=[c.pk]))
         self.assertContains(r, "Leo")
@@ -324,11 +325,14 @@ class CursosModuloTest(Base):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(Curso.objects.filter(anio=self.anio).count(), 2)
 
-    def test_editar_y_quitar_proposito_sin_calificaciones(self):
+    def test_cambiar_de_grado_cambia_sus_propositos(self):
+        jardin = Grado.objects.create(nombre="Jardín", orden=3)
+        jardin.propositos.add(self.cog)
+        EvidenciaGrado.objects.create(grado=jardin, materia=self.cog, texto="Cuenta hasta 20", orden=1)
         self.entrar("sec")
         self.client.post(reverse("g_curso", args=[self.curso.pk]), {
-            "nombre": "Transición A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
-            "propositos": [self.cog.pk]})
+            "nombre": "Transición A", "grado": jardin.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk})
+        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=self.curso).values_list("texto", flat=True)), ["Cuenta hasta 20"])
         self.assertFalse(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())
 
 
@@ -569,71 +573,98 @@ class CertificadosTest(Base):
         self.assertContains(self.client.get(reverse("verificar_certificado", args=[cert.codigo])), "anulado")
 
 
-class PropositosAlCrearCursoTest(Base):
-    def test_crear_curso_con_varios_propositos(self):
+class CursoAdminSinPropositosTest(Base):
+    def test_formulario_del_curso_no_tiene_propositos(self):
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        r = self.client.get(reverse("admin:academico_curso_change", args=[self.curso.pk]))
+        for texto in ('name="propositos"', "Propósitos nuevos", "Docente que los califica", "Evidencias de aprendizaje del curso",
+                      "evidencias-TOTAL_FORMS"):
+            self.assertNotContains(r, texto)
+
+    def test_curso_creado_en_el_admin_hereda_su_grado(self):
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         r = self.client.post(reverse("admin:academico_curso_add"), {
-            "anio": self.anio.pk, "nombre": "Párvulos A", "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
-            "propositos": [self.cog.pk, self.ing.pk], "nuevos_propositos": "Construyen su identidad\nSon comunicadores activos",
-            "docente_propositos": "", **sin_filas(),
-        })
-        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
-        curso = Curso.objects.get(nombre="Párvulos A")
-        asign = dict(AsignacionDocente.objects.filter(curso=curso).values_list("materia__nombre", "docente"))
-        self.assertEqual(set(asign), {"Dimensión Cognitiva", "Lengua Inglesa", "Construyen su identidad", "Son comunicadores activos"})
-        self.assertEqual(set(asign.values()), {self.prof.pk})  # sin docente elegido: quedan con la directora
+            "anio": self.anio.pk, "nombre": "Transición C", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A",
+            "director": self.prof.pk})
+        self.assertEqual(r.status_code, 302)
+        c = Curso.objects.get(nombre="Transición C")
+        self.assertEqual(EvidenciaAprendizaje.objects.filter(curso=c).count(), 3)
+        self.assertEqual(AsignacionDocente.objects.filter(curso=c).count(), 2)
 
-    def test_quitar_un_proposito_con_calificaciones_no_lo_borra(self):
+
+class GradoPropositosTest(Base):
+    """En Grados se ve y se edita qué propósitos y evidencias tiene cada grado; sus cursos los heredan."""
+
+    def setUp(self):
+        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
+        self.b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado, director=self.prof2)
+
+    def test_lista_de_grados_muestra_sus_propositos(self):
+        r = self.client.get(reverse("admin:academico_grado_changelist"))
+        self.assertContains(r, "Dimensión Cognitiva")
+        self.assertContains(r, "Lengua Inglesa")
+
+    def test_editar_evidencia_del_grado_llega_a_todos_sus_cursos(self):
+        datos = {"nombre": self.grado.nombre, "orden": self.grado.orden, "propositos": [self.cog.pk, self.ing.pk],
+                 **filas_grado(self.grado)}
+        indice = next(k for k, v in datos.items() if k.endswith("-id") and v == self.e2.origen_id).split("-")[1]
+        datos[f"evidencias-{indice}-texto"] = "Escribe números hasta 50"
+        n = int(datos["evidencias-TOTAL_FORMS"])
+        datos.update({"evidencias-TOTAL_FORMS": n + 1, f"evidencias-{n}-materia": self.ing.pk,
+                      f"evidencias-{n}-texto": "Counts to ten", f"evidencias-{n}-orden": 2})
+        r = self.client.post(reverse("admin:academico_grado_change", args=[self.grado.pk]), datos)
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
+        self.e2.refresh_from_db()
+        self.assertEqual(self.e2.texto, "Escribe números hasta 50")
+        for c in (self.curso, self.b):
+            self.assertEqual(sorted(EvidenciaAprendizaje.objects.filter(curso=c).values_list("texto", flat=True)),
+                             ["Counts to ten", "Cuenta hasta 100", "Escribe números hasta 50", "Says hello and goodbye"])
+        self.assertEqual(AsignacionDocente.objects.get(curso=self.b, materia=self.cog).docente, self.prof2)
+
+    def test_quitar_proposito_del_grado_lo_quita_de_sus_cursos_si_no_esta_calificado(self):
         CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e3, periodo=self.p2, valor="LOGRADO")
-        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
-        self.client.post(reverse("admin:academico_curso_change", args=[self.curso.pk]), {
-            "anio": self.anio.pk, "nombre": self.curso.nombre, "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A",
-            "director": self.prof.pk, "propositos": [self.cog.pk], **filas_existentes(self.curso)})
-        self.assertTrue(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())
-
-    def test_crear_curso_con_propositos_nuevos_y_sus_evidencias(self):
-        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
-        r = self.client.post(reverse("admin:academico_curso_add"), {
-            "anio": self.anio.pk, "nombre": "Párvulos B", "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
-            "nuevos_propositos": "Construyen su identidad\n- Dice su nombre\n- Expresa lo que siente\nSon comunicadores\n- Canta",
-            "docente_propositos": "",
-            **sin_filas(total=1), "evidencias-0-materia": self.cog.pk, "evidencias-0-texto": "Cuenta hasta 10",
-            "evidencias-0-orden": 1,
-        })
-        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
-        curso = Curso.objects.get(nombre="Párvulos B")
-        evs = {(e.materia.nombre, e.texto) for e in EvidenciaAprendizaje.objects.filter(curso=curso)}
-        self.assertEqual(evs, {("Construyen su identidad", "Dice su nombre"), ("Construyen su identidad", "Expresa lo que siente"),
-                               ("Son comunicadores", "Canta"), ("Dimensión Cognitiva", "Cuenta hasta 10")})
-        # Escribir una evidencia de un propósito lo agrega al curso aunque no estuviera marcado.
-        self.assertEqual(AsignacionDocente.objects.filter(curso=curso).count(), 3)
-
-    def test_evidencia_sin_proposito_encima_da_error(self):
-        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
-        r = self.client.post(reverse("admin:academico_curso_add"), {
-            "anio": self.anio.pk, "nombre": "Párvulos C", "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk,
-            "nuevos_propositos": "- Huérfana", **sin_filas()})
+        datos = {"nombre": self.grado.nombre, "orden": self.grado.orden, "propositos": [self.cog.pk], **filas_grado(self.grado)}
+        for k, v in list(datos.items()):
+            if k.endswith("-materia") and v == self.ing.pk:
+                datos[k.replace("-materia", "-DELETE")] = "on"
+        r = self.client.post(reverse("admin:academico_grado_change", args=[self.grado.pk]), datos)
+        # La evidencia de inglés ya está calificada en Transición A: no se deja borrar.
         self.assertEqual(r.status_code, 200)
-        self.assertFalse(Curso.objects.filter(nombre="Párvulos C").exists())
+        CalificacionEvidencia.objects.all().delete()
+        r = self.client.post(reverse("admin:academico_grado_change", args=[self.grado.pk]), datos)
+        self.assertEqual(r.status_code, 302)
+        for c in (self.curso, self.b):
+            self.assertFalse(EvidenciaAprendizaje.objects.filter(curso=c, materia=self.ing).exists())
+            self.assertFalse(AsignacionDocente.objects.filter(curso=c, materia=self.ing).exists())
+
+    def test_años_anteriores_no_cambian(self):
+        viejo = AnioLectivo.objects.create(nombre="2025")
+        c = Curso.objects.create(anio=viejo, nombre="Transición A", grado=self.grado, director=self.prof)
+        ev = EvidenciaAprendizaje.objects.create(curso=c, materia=self.cog, texto="Texto de 2025", orden=1)
+        datos = {"nombre": self.grado.nombre, "orden": self.grado.orden, "propositos": [self.cog.pk, self.ing.pk],
+                 **filas_grado(self.grado)}
+        self.client.post(reverse("admin:academico_grado_change", args=[self.grado.pk]), datos)
+        self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=c).values_list("pk", "texto")), [(ev.pk, "Texto de 2025")])
 
 
 class PropositoConEvidenciasTest(Base):
-    """Las evidencias son parte del propósito: se crean en el mismo formulario."""
+    """El propósito se crea en «Propósitos» con sus evidencias y se asigna a grados."""
 
     def test_crear_proposito_por_grado(self):
-        """El propósito va a todos los cursos del grado; la evidencia escrita en uno se copia a los demás del grado."""
-        b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado, director=self.prof)
+        """El propósito va a todos los cursos del grado, con sus evidencias; los de otros grados no lo llevan."""
+        b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado, director=self.prof2)
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         r = self.client.post(reverse("admin:academico_materia_add"), {
-            "nombre": "Disfrutan aprender", "orden": 5, "activa": "on", "grados": [self.grado.pk], "docente": self.prof2.pk,
-            **sin_filas(total=1), "evidencias-0-curso": self.curso.pk, "evidencias-0-texto": "Explora con curiosidad",
-            "evidencias-0-orden": 1})
+            "nombre": "Disfrutan aprender", "orden": 5, "activa": "on", "grados": [self.grado.pk],
+            **de_proposito({**sin_filas(total=1), "evidencias-0-grado": self.grado.pk,
+                            "evidencias-0-texto": "Explora con curiosidad", "evidencias-0-orden": 1})})
         self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
         m = Materia.objects.get(nombre="Disfrutan aprender")
-        for c in (self.curso, b):
+        self.assertEqual(list(self.grado.propositos.filter(pk=m.pk)), [m])
+        for c, docente in ((self.curso, self.prof), (b, self.prof2)):  # sin docente elegido: el director(a) de grupo
             self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=c, materia=m).values_list("texto", flat=True)),
                              ["Explora con curiosidad"])
-            self.assertEqual(AsignacionDocente.objects.get(curso=c, materia=m).docente, self.prof2)
+            self.assertEqual(AsignacionDocente.objects.get(curso=c, materia=m).docente, docente)
         self.assertFalse(AsignacionDocente.objects.filter(curso=self.otro_curso, materia=m).exists())
 
     def test_formulario_del_proposito_muestra_sus_evidencias(self):
@@ -647,9 +678,9 @@ class PropositoConEvidenciasTest(Base):
     def test_evidencia_calificada_no_se_borra_desde_el_proposito(self):
         CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e1, periodo=self.p2, valor="LOGRADO")
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
-        datos = {"nombre": self.cog.nombre, "orden": 1, "activa": "on", **filas_existentes(materia=self.cog)}
-        indice = next(k for k, v in datos.items() if k.endswith("-id") and v == self.e1.pk).split("-")[1]
-        datos[f"evidencias-{indice}-DELETE"] = "on"
+        datos = {"nombre": self.cog.nombre, "orden": 1, "activa": "on", "grados": [self.grado.pk], **filas_grado(materia=self.cog)}
+        indice = next(k for k, v in datos.items() if k.endswith("-id") and v == self.e1.origen_id).split("-")[1]
+        datos[f"evidencias_grado-{indice}-DELETE"] = "on"
         r = self.client.post(reverse("admin:academico_materia_change", args=[self.cog.pk]), datos)
         self.assertEqual(r.status_code, 200)
         self.assertTrue(EvidenciaAprendizaje.objects.filter(pk=self.e1.pk).exists())

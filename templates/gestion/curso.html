@@ -5,25 +5,15 @@
 <header class="cab-modulo mod-cursos">
   <span class="cab-icono">{% icono "layers" %}</span>
   <div class="cab-texto"><h1>{% if nuevo %}Nuevo curso · {{ anio }}{% else %}{{ curso.nombre }} · {{ anio }}{% endif %}</h1>
-    <p>{% if nuevo %}Escribe los datos del curso y marca sus propósitos. Después agregas a los niños.{% else %}{{ activos }} niño{{ activos|pluralize }} · Director(a): {{ curso.director|default:"por asignar" }}{% endif %}</p></div>
+    <p>{% if nuevo %}Escribe los datos del curso. Después agregas a los niños.{% else %}{{ activos }} niño{{ activos|pluralize }} · Director(a): {{ curso.director|default:"por asignar" }}{% endif %}</p></div>
 </header>
 
 <form method="post" class="bloque" style="padding:1.1rem">{% csrf_token %}
   <h2 style="margin-top:0">Datos del curso</h2>
   {% if form.non_field_errors %}<div class="aviso errores">{{ form.non_field_errors }}</div>{% endif %}
   <div class="filtros" style="background:#fff;border:0;padding:0">
-    {% for f in form %}{% if f.name != "propositos" and f.name != "docente_propositos" %}
-    <div class="campo"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{{ f.errors }}</div>
-    {% endif %}{% endfor %}
+    {% for f in form %}<div class="campo"><label for="{{ f.id_for_label }}">{{ f.label }}</label>{{ f }}{% if f.help_text %}<small class="ayuda">{{ f.help_text }}</small>{% endif %}{{ f.errors }}</div>{% endfor %}
   </div>
-  <h2>Propósitos</h2>
-  <p class="ayuda" style="margin-top:0">Marca todos los que se evalúan en este curso.{% if not nuevo %} Sus evidencias de aprendizaje están en
-    <a href="{% url 'g_evidencias' curso.pk %}">Propósitos y evidencias</a> ({{ evidencias_n }} evidencia{{ evidencias_n|pluralize }}).{% endif %}
-    Para crear un propósito nuevo con sus evidencias usa <a href="{% url 'admin:academico_materia_add' %}">Propósitos → Añadir</a>.</p>
-  <div class="casillas">{% for c in form.propositos %}<label class="opcion">{{ c.tag }}<span>{{ c.choice_label }}</span></label>{% empty %}<p class="ayuda">Aún no hay propósitos creados.</p>{% endfor %}</div>
-  {{ form.propositos.errors }}
-  <div class="campo" style="max-width:28rem"><label for="{{ form.docente_propositos.id_for_label }}">{{ form.docente_propositos.label }}</label>{{ form.docente_propositos }}
-    <small class="ayuda">{{ form.docente_propositos.help_text }}</small>{{ form.docente_propositos.errors }}</div>
   <button class="boton rojo" type="submit">{% if nuevo %}Crear curso{% else %}Guardar curso{% endif %}</button>
 </form>
 

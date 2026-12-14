@@ -1,11 +1,11 @@
 """
-Módulo «Cursos» (rectoría y secretaría): por año, crear o editar cada curso, marcar sus propósitos y agregar o quitar niños.
+Módulo «Cursos» (rectoría y secretaría): por año, crear o editar cada curso y agregar o quitar niños.
+Los propósitos del curso son los de su grado (se editan en Grados o en Propósitos).
 Módulo «Personas autorizadas» (docentes): quién puede recoger a cada niño de su curso.
 """
 from django import forms
 from django.contrib import messages
 from django.db import transaction
-from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
@@ -13,30 +13,10 @@ from cuentas.models import PersonaAutorizada, Usuario
 
 from .acceso import anio_elegido, curso_permitido, matriculas_de
 from .gestion import selector_cursos, solo_admin
-from .models import (
-    AsignacionDocente, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, Materia, Matricula,
-    Vinculo,
-)
+from .models import Curso, Estudiante, Matricula, Vinculo
 from .modulos import MODULOS
 from .panel import staff_requerido
-
-
-def sincronizar_propositos(curso, elegidos, docente):
-    """
-    Deja en el curso exactamente los propósitos elegidos (ids). Los nuevos quedan con `docente`.
-    Un propósito que ya tiene calificaciones en el curso no se quita. Devuelve los nombres que se dejaron por eso.
-    """
-    elegidos = set(elegidos)
-    actuales = {a.materia_id: a for a in AsignacionDocente.objects.filter(curso=curso).select_related("materia")}
-    for materia_id in elegidos - set(actuales):
-        AsignacionDocente.objects.create(curso=curso, materia_id=materia_id, docente=docente)
-    dejados = []
-    for materia_id in set(actuales) - elegidos:
-        if CalificacionEvidencia.objects.filter(matricula__curso=curso, evidencia__materia_id=materia_id).exists():
-            dejados.append(str(actuales[materia_id].materia))
-        else:
-            actuales[materia_id].delete()
-    return dejados
+from .propositos import sincronizar_curso
 
 
 def tiene_historial(matricula):
@@ -48,14 +28,6 @@ def tiene_historial(matricula):
 
 
 class CursoPanelForm(forms.ModelForm):
-    propositos = forms.ModelMultipleChoiceField(
-        queryset=Materia.objects.none(), required=False, widget=forms.CheckboxSelectMultiple, label="Propósitos del curso",
-    )
-    docente_propositos = forms.ModelChoiceField(
-        queryset=None, required=False, label="Docente que califica los propósitos que agregues",
-        help_text="Si lo dejas vacío, quedan con el director(a) de grupo. Después se puede cambiar por propósito.",
-    )
-
     class Meta:
         model = Curso
         fields = ("nombre", "grado", "jornada", "sede", "director")
@@ -66,24 +38,12 @@ class CursoPanelForm(forms.ModelForm):
         docentes = Usuario.objects.filter(rol="DOCENTE", is_active=True).order_by("first_name", "last_name")
         self.fields["director"].queryset = docentes
         self.fields["director"].label = "Director(a) de grupo"
-        self.fields["docente_propositos"].queryset = docentes
-        actuales = list(AsignacionDocente.objects.filter(curso=self.instance).values_list("materia_id", flat=True)) if self.instance.pk else []
-        self.actuales = set(actuales)
-        self.fields["propositos"].queryset = Materia.objects.filter(Q(activa=True) | Q(pk__in=actuales)).order_by("orden", "nombre")
-        self.fields["propositos"].initial = actuales
 
     def clean_nombre(self):
         nombre = self.cleaned_data["nombre"].strip()
         if Curso.objects.filter(anio=self.anio, nombre__iexact=nombre).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError(f"Ya hay un curso «{nombre}» en {self.anio}.")
         return nombre
-
-    def clean(self):
-        datos = super().clean()
-        nuevos = {m.pk for m in datos.get("propositos") or []} - self.actuales
-        if nuevos and not (datos.get("docente_propositos") or datos.get("director")):
-            self.add_error("docente_propositos", "Elige el director(a) de grupo o el docente que califica los propósitos.")
-        return datos
 
 
 @solo_admin
@@ -95,7 +55,7 @@ def cursos(request):
             {"texto": "Nuevo año lectivo", "url": reverse("admin:academico_aniolectivo_add"), "clase": "sec"},
         ]
     return selector_cursos(request, "cursos", "g_curso", acciones=acciones,
-                           descripcion="Elige un curso para cambiar sus datos, sus propósitos o sus niños, o crea uno nuevo")
+                           descripcion="Elige un curso para cambiar sus datos o sus niños, o crea uno nuevo")
 
 
 @solo_admin
@@ -123,10 +83,9 @@ def _formulario(request, c, anio):
             c = form.save(commit=False)
             c.anio = anio
             c.save()
-            docente = form.cleaned_data.get("docente_propositos") or c.director
-            dejados = sincronizar_propositos(c, [m.pk for m in form.cleaned_data["propositos"]], docente)
-        for nombre in dejados:
-            messages.warning(request, f"«{nombre}» ya tiene calificaciones en este curso y se dejó.")
+            avisos = sincronizar_curso(c)
+        for texto in avisos:
+            messages.warning(request, texto)
         messages.success(request, f"Curso {c.nombre} {'creado' if nuevo else 'guardado'}."
                          + (" Ahora agrega sus niños." if nuevo else ""))
         return redirect("g_curso", curso_id=c.pk)
@@ -143,7 +102,6 @@ def _contexto(c, anio, form):
             matriculas=mats,
             activos=sum(1 for m in mats if m.estado != Matricula.Estado.RETIRADA),
             disponibles=Estudiante.objects.filter(activo=True).exclude(pk__in=ocupados).order_by("apellidos", "nombres"),
-            evidencias_n=EvidenciaAprendizaje.objects.filter(curso=c).count(),
         )
     return ctx
 

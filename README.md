@@ -47,11 +47,19 @@ ese momento `CARGAR_DEMO` y `REINICIAR_BOLETINES` ya no hacen nada. Luego quita 
 
 ## Versión 10: propósitos por grado
 
-- **Propósitos** (admin) → el formulario ya no tiene «Agregar a los cursos» ni «Evidencias de aprendizaje nuevas». Ahora
-  se marcan los **grados donde se evalúa** (Párvulos, Prejardín, Jardín, Transición) y el propósito se agrega a **todos
-  los cursos del año activo** de esos grados, con el docente elegido o el director(a) de grupo.
-- Las evidencias se agregan en la tabla de abajo; una evidencia nueva escrita para un curso se **copia a los demás
-  cursos del mismo grado**.
+- Los **propósitos y sus evidencias son del grado**, no del curso. Todos los cursos de un grado llevan los mismos.
+- **Propósitos** (admin) → se crea el propósito, se marcan los **grados donde se evalúa** y en la tabla de abajo se
+  escriben sus evidencias, una por fila y por grado. Ya no están «Agregar a los cursos» ni «Evidencias de aprendizaje nuevas».
+- **Grados** (admin) → la lista muestra los propósitos de cada grado; al abrir un grado se marcan sus propósitos y se
+  editan sus evidencias.
+- Un **curso** toma solo los propósitos y evidencias de su grado al crearlo o al cambiarle el grado. Ya no hay nada de
+  propósitos en Cursos (panel ni admin), y «Propósitos y evidencias» del módulo de boletines lleva al grado.
+- Quién califica cada propósito: por defecto el director(a) de grupo; se cambia en Panel → Docentes (solo salen los
+  propósitos del grado de cada curso).
+- Los cambios llegan a los cursos del **año activo y los siguientes**. Los años anteriores no cambian (sus boletines
+  quedan como se emitieron). Una evidencia ya calificada no se borra.
+- Al actualizar, cada grado toma los propósitos y evidencias que ya tenían sus cursos del año activo; no se pierde
+  ninguna calificación ni boletín (lógica en `academico/propositos.py`).
 
 ## Versión 9: módulo de cursos, personas autorizadas y foto en el boletín
 
