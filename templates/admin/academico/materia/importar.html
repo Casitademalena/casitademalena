@@ -1,0 +1,64 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Inicio</a> › <a href="{% url 'admin:app_list' 'academico' %}">Gestión académica</a> › <a href="{% url 'admin:academico_materia_changelist' %}">Propósitos</a> › Importar desde Excel</div>{% endblock %}
+{% block extrastyle %}{{ block.super }}
+<style>
+  .imp-pasos { max-width: 60rem; line-height: 1.6; }
+  .imp-caja { border: 1px solid var(--hairline-color); border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; background: var(--darkened-bg); }
+  .imp-resumen span { display: inline-block; padding: .2rem .7rem; border-radius: 999px; margin: 0 .4rem .4rem 0; font-weight: 700; }
+  .est-nueva { background: #e7f6ec; color: #17663a; } .est-existe { background: #eef3fb; color: #1f4e9c; }
+  .est-repetida { background: #fff6e0; color: #8a5a00; } .est-error { background: #fdecef; color: #a30d26; }
+  table.imp { width: 100%; } table.imp td { vertical-align: top; } table.imp tr.fila-error td { background: #fdf3f5; }
+  .imp-error { color: #a30d26; font-weight: 600; }
+</style>{% endblock %}
+{% block content %}
+<div class="imp-pasos">
+  <p>1. <a href="{% url 'admin:academico_materia_plantilla' %}"><strong>Descarga la plantilla</strong></a> y llénala: una fila por evidencia,
+     con las columnas <strong>Grado</strong>, <strong>Propósito</strong>, <strong>Evidencia de aprendizaje</strong> y
+     <strong>Docente que califica</strong> (documento, opcional).<br>
+     2. Súbela aquí. Verás una vista previa; <strong>no se guarda nada hasta que confirmes</strong>.<br>
+     3. Si vuelves a subir el mismo archivo, lo que ya existe se salta: no se duplica.</p>
+</div>
+
+{% if error %}<p class="errornote">{{ error }}</p>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="imp-caja">{% csrf_token %}
+  <label for="archivo"><strong>{% if resultado %}Subir otro archivo{% else %}Archivo de Excel (.xlsx){% endif %}:</strong></label>
+  <input type="file" name="archivo" id="archivo" accept=".xlsx" required>
+  <input type="submit" value="Ver vista previa">
+</form>
+
+{% if resultado %}
+<h2>Vista previa de «{{ nombre_archivo }}»</h2>
+<div class="imp-resumen">
+  <span class="est-nueva">{{ resultado.nuevas }} evidencia{{ resultado.nuevas|pluralize }} nueva{{ resultado.nuevas|pluralize }}</span>
+  <span class="est-existe">{{ resultado.existentes }} ya existe{{ resultado.existentes|pluralize:"n" }} (se salta{{ resultado.existentes|pluralize:"n" }})</span>
+  {% if resultado.repetidas %}<span class="est-repetida">{{ resultado.repetidas }} repetida{{ resultado.repetidas|pluralize }} en el archivo (se salta{{ resultado.repetidas|pluralize:"n" }})</span>{% endif %}
+  <span class="est-error">{{ resultado.errores }} con error{{ resultado.errores|pluralize:"es" }}</span>
+</div>
+{% if resultado.propositos_nuevos %}<p><strong>Propósitos nuevos que se crearán:</strong></p><ul>{% for p in resultado.propositos_nuevos %}<li>{{ p }}</li>{% endfor %}</ul>{% endif %}
+
+{% if resultado.errores %}
+  <p class="errornote">Corrige las filas en rojo en tu Excel y vuelve a subirlo. Mientras haya errores no se guarda nada.</p>
+{% elif resultado.nuevas or resultado.propositos_nuevos %}
+  <form method="post" class="imp-caja">{% csrf_token %}<input type="hidden" name="accion" value="confirmar">
+    <p style="margin-top:0">Se agregarán a los grados y a todos sus cursos del año activo en adelante.</p>
+    <input type="submit" class="default" value="Confirmar e importar">
+  </form>
+{% else %}
+  <p class="imp-caja">Todo lo del archivo ya está en la plataforma. No hay nada nuevo para importar.</p>
+{% endif %}
+
+<table class="imp">
+  <thead><tr><th>Fila</th><th>Grado</th><th>Propósito</th><th>Evidencia de aprendizaje</th><th>Docente</th><th>Estado</th></tr></thead>
+  <tbody>{% for f in resultado.filas %}
+    <tr{% if f.estado == "error" %} class="fila-error"{% endif %}>
+      <td>{{ f.numero }}</td><td>{{ f.grado }}</td><td>{{ f.proposito }}</td><td>{{ f.evidencia }}</td>
+      <td>{{ f.docente_nombre|default:f.docente }}</td>
+      <td>{% if f.estado == "error" %}{% for e in f.errores %}<div class="imp-error">{{ e }}</div>{% endfor %}
+          {% elif f.estado == "nueva" %}<span class="est-nueva">Nueva</span>
+          {% elif f.estado == "existe" %}<span class="est-existe">Ya existe</span>
+          {% else %}<span class="est-repetida">Repetida</span>{% endif %}</td>
+    </tr>{% endfor %}</tbody>
+</table>
+{% endif %}
+{% endblock %}

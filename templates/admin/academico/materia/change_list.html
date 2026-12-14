@@ -1,0 +1,6 @@
+{% extends "admin/change_list.html" %}
+{% block object-tools-items %}
+  <li><a href="{% url 'admin:academico_materia_importar' %}">Importar desde Excel</a></li>
+  <li><a href="{% url 'admin:academico_materia_plantilla' %}">Descargar plantilla</a></li>
+  {{ block.super }}
+{% endblock %}

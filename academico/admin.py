@@ -249,6 +249,64 @@ class MateriaAdmin(admin.ModelAdmin):
         ("Grados", {"fields": ("grados",)}),
     )
     inlines = [EvidenciasDelPropositoInline]
+    change_list_template = "admin/academico/materia/change_list.html"
+
+    def get_urls(self):
+        from django.urls import path
+        propias = [
+            path("importar/", self.admin_site.admin_view(self.importar), name="academico_materia_importar"),
+            path("plantilla/", self.admin_site.admin_view(self.plantilla), name="academico_materia_plantilla"),
+        ]
+        return propias + super().get_urls()
+
+    def plantilla(self, request):
+        from django.core.exceptions import PermissionDenied
+        from django.http import HttpResponse
+        from . import importar
+        if not es_admin(request.user):
+            raise PermissionDenied
+        r = HttpResponse(importar.plantilla(),
+                         content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+        r["Content-Disposition"] = 'attachment; filename="plantilla_propositos_evidencias.xlsx"'
+        return r
+
+    def importar(self, request):
+        """Subir el Excel → vista previa con errores → confirmar. Nada se guarda hasta confirmar."""
+        from django.core.exceptions import PermissionDenied
+        from django.shortcuts import redirect, render
+        from . import importar
+        if not es_admin(request.user):
+            raise PermissionDenied
+        ctx = {**self.admin_site.each_context(request), "opts": self.model._meta, "title": "Importar propósitos y evidencias desde Excel"}
+        if request.method == "POST" and request.POST.get("accion") == "confirmar":
+            resultado = request.session.pop("importar_propositos", None)
+            if not resultado:
+                self.message_user(request, "La vista previa venció. Sube el archivo otra vez.", messages.ERROR)
+                return redirect("admin:academico_materia_importar")
+            try:
+                creadas, nuevos, avisos = importar.guardar(resultado)
+            except ValueError as e:
+                self.message_user(request, str(e), messages.ERROR)
+                return redirect("admin:academico_materia_importar")
+            _avisar(self, request, avisos)
+            self.message_user(request, f"Importación lista: {creadas} evidencia(s) nueva(s) y {nuevos} propósito(s) nuevo(s). "
+                                       "Los cursos de esos grados ya los tienen.")
+            return redirect("admin:academico_grado_changelist")
+        if request.method == "POST":
+            archivo = request.FILES.get("archivo")
+            if not archivo:
+                ctx["error"] = "Elige el archivo de Excel."
+            elif archivo.size > 5 * 1024 * 1024:
+                ctx["error"] = "El archivo pesa más de 5 MB."
+            else:
+                try:
+                    resultado = importar.leer(archivo)
+                except ValueError as e:
+                    ctx["error"] = str(e)
+                else:
+                    request.session["importar_propositos"] = resultado
+                    ctx.update(resultado=resultado, nombre_archivo=archivo.name)
+        return render(request, "admin/academico/materia/importar.html", ctx)
 
     def get_queryset(self, request):
         return super().get_queryset(request).prefetch_related("grados", "evidencias_grado")
