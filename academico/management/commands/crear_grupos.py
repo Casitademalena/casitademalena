@@ -21,6 +21,7 @@ class Command(BaseCommand):
         todas = []
         for m in ACADEMICO:
             todas += list(perms(m, ["add", "change", "view"]))
+        todas += list(perms("evidenciagrado", ["add", "change", "delete", "view"]))
         todas += list(perms("autorizaciondatos", ["view"]))
         todas += list(perms("usuario", ["add", "change", "view"]))
         todas += list(perms("personaautorizada", ["add", "change", "delete", "view"]))

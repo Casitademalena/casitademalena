@@ -39,6 +39,7 @@ A_BORRAR = [
     ("propósitos asignados a docentes", ac.AsignacionDocente), ("vínculos acudiente-niño", ac.Vinculo),
     ("fotos de estudiantes", ac.FotoEstudiante), ("historial de exportaciones", ac.ExportacionLog),
     ("matrículas", ac.Matricula), ("estudiantes", ac.Estudiante), ("periodos", ac.Periodo), ("cursos", ac.Curso),
+    ("evidencias de los grados", ac.EvidenciaGrado), ("propósitos de los grados", ac.Grado.propositos.through),
     ("propósitos", ac.Materia), ("años lectivos", ac.AnioLectivo),
     ("personas autorizadas para recoger", cu.PersonaAutorizada), ("autorizaciones de datos", cu.AutorizacionDatos),
     ("intentos de ingreso", cu.IntentoIngreso), ("conexiones bloqueadas", cu.BloqueoRobot),

@@ -24,10 +24,17 @@ class AnioLectivo(models.Model):
 
 
 class Grado(models.Model):
-    """Nivel (Párvulos, Prejardín, Jardín, Transición). Agrupa los cursos y sugiere el grado siguiente."""
+    """
+    Nivel (Párvulos, Prejardín, Jardín, Transición). Agrupa los cursos y sugiere el grado siguiente.
+    Los propósitos y sus evidencias de aprendizaje son del grado: todos sus cursos los heredan (ver academico/propositos.py).
+    """
 
     nombre = models.CharField(max_length=40, unique=True, help_text="Ej: Transición")
     orden = models.PositiveSmallIntegerField(help_text="1 = primero, 2 = segundo... Define cuál es el grado siguiente.")
+    propositos = models.ManyToManyField(
+        "Materia", blank=True, related_name="grados", verbose_name="propósitos",
+        help_text="Los propósitos que se evalúan en este grado. Todos sus cursos los llevan.",
+    )
 
     class Meta:
         ordering = ["orden"]
@@ -492,6 +499,26 @@ NORMA_BOLETIN = "Resolución de Funcionamiento No. 17776 de 2000; Resolución No
 ENTIDAD_BOLETIN = "Secretaría de Educación de Floridablanca"
 
 
+class EvidenciaGrado(models.Model):
+    """
+    Evidencia de aprendizaje de un propósito en un grado. Es la que se edita; cada curso del grado (del año activo
+    en adelante) recibe su copia en EvidenciaAprendizaje, que es la que se califica y sale en el boletín.
+    """
+
+    grado = models.ForeignKey(Grado, on_delete=models.CASCADE, related_name="evidencias")
+    materia = models.ForeignKey("Materia", on_delete=models.CASCADE, related_name="evidencias_grado", verbose_name="propósito")
+    texto = models.TextField("evidencia de aprendizaje")
+    orden = models.PositiveSmallIntegerField(default=0)
+
+    class Meta:
+        verbose_name = "evidencia de aprendizaje del grado"
+        verbose_name_plural = "evidencias de aprendizaje del grado"
+        ordering = ["grado__orden", "materia__orden", "materia__nombre", "orden", "id"]
+
+    def __str__(self):
+        return f"{self.grado} · {self.materia}: {self.texto[:80]}"
+
+
 class EvidenciaAprendizaje(models.Model):
     """
     Lo que se observa de un propósito en un curso durante TODO el año (la misma evidencia en los 4 periodos).
@@ -502,6 +529,10 @@ class EvidenciaAprendizaje(models.Model):
     materia = models.ForeignKey(Materia, on_delete=models.PROTECT, related_name="evidencias", verbose_name="propósito")
     texto = models.TextField("evidencia de aprendizaje")
     orden = models.PositiveSmallIntegerField(default=0)
+    origen = models.ForeignKey(
+        EvidenciaGrado, null=True, blank=True, on_delete=models.SET_NULL, related_name="copias", editable=False,
+        help_text="La evidencia del grado de la que viene. Los años ya cerrados quedan como estaban.",
+    )
 
     class Meta:
         verbose_name = "evidencia de aprendizaje"

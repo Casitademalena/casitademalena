@@ -13,7 +13,7 @@ from academico.gestion import crear_periodos
 from academico.imagenes import procesar_firma, procesar_foto, procesar_logo
 from academico.models import (
     AnioLectivo, AsignacionDocente, Asistencia, CalificacionEvidencia, ConfiguracionColegio, Curso, Estudiante,
-    EvidenciaAprendizaje, FotoEstudiante, Grado, InformePeriodo, Materia, Matricula, Observacion, Periodo,
+    EvidenciaAprendizaje, EvidenciaGrado, FotoEstudiante, Grado, InformePeriodo, Materia, Matricula, Observacion, Periodo,
     Prematricula, Tarea, Vinculo,
 )
 from certificados.models import Certificado
@@ -93,6 +93,23 @@ EVIDENCIAS = {
                       "Formula hipótesis y las comprueba en experimentos sencillos.", "Explica con sus palabras lo que aprendió en un proyecto."],
     },
 }
+
+
+def plan_de_grados(propositos):
+    """
+    Propósitos y evidencias de ejemplo en cada grado (Grados → propósitos), y los cursos del año activo los heredan.
+    `propositos`: {nombre del propósito: Materia}.
+    """
+    from academico.propositos import sincronizar_grados
+    grados = list(Grado.objects.filter(nombre__in=EVIDENCIAS))
+    for g in grados:
+        g.propositos.add(*propositos.values())
+        if not EvidenciaGrado.objects.filter(grado=g).exists():
+            EvidenciaGrado.objects.bulk_create([
+                EvidenciaGrado(grado=g, materia=propositos[n], texto=texto, orden=orden)
+                for n, lista in EVIDENCIAS[g.nombre].items() for orden, texto in enumerate(lista, start=1)
+            ])
+    sincronizar_grados(grados)
 
 
 def _firma_demo(trazos):
@@ -258,6 +275,8 @@ class Command(BaseCommand):
                         EvidenciaAprendizaje(curso=destino, materia_id=ev.materia_id, texto=ev.texto, orden=ev.orden)
                         for ev in EvidenciaAprendizaje.objects.filter(curso=cursos[(k - 1, nivel)])
                     ])
+
+        plan_de_grados(dims)
 
         # --- niños por cohorte: cada cohorte entra a Párvulos un año y sube de nivel cada año
         ninos = []  # (doc, nombres, apellidos, cohorte, desde, habilidad, color)

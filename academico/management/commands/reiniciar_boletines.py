@@ -16,12 +16,12 @@ from django.db import transaction
 from django.utils import timezone
 
 from academico.models import (
-    AsignacionDocente, CalificacionEvidencia, ConfiguracionColegio, Curso, EvidenciaAprendizaje, InformePeriodo,
+    AsignacionDocente, CalificacionEvidencia, ConfiguracionColegio, Curso, EvidenciaAprendizaje, EvidenciaGrado, InformePeriodo,
     Materia, Matricula, Periodo, Tarea,
 )
 from cuentas.models import Usuario
 
-from .cargar_demo import EVIDENCIAS, P_COMUNICADORES, P_DISFRUTAN, P_IDENTIDAD, PROPOSITOS
+from .cargar_demo import EVIDENCIAS, plan_de_grados, P_COMUNICADORES, P_DISFRUTAN, P_IDENTIDAD, PROPOSITOS
 
 OBSERVACIONES = [
     "Excelente proceso durante el periodo.", "Avanza con entusiasmo; seguir reforzando la lectura en casa.",
@@ -98,6 +98,8 @@ class Command(BaseCommand):
                         evidencias.append(ev)
                         por_curso.setdefault(c.pk, []).append((ev, docente))
             EvidenciaAprendizaje.objects.bulk_create(evidencias, batch_size=1000)
+            EvidenciaGrado.objects.all().delete()
+            plan_de_grados(nuevos)
 
             for c in cursos:
                 periodos = list(Periodo.objects.filter(anio=c.anio).order_by("numero"))

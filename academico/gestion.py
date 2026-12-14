@@ -23,7 +23,7 @@ from .acceso import (
     matriculas_de, ve_todo_el_curso,
 )
 from .models import (
-    AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje,
+    AsignacionDocente, Asistencia, CalificacionEvidencia, Curso, Estudiante, EvidenciaAprendizaje, Grado,
     InformePeriodo, Materia, Matricula, Observacion, Periodo, Tarea, Vinculo,
 )
 from .modulos import MODULOS
@@ -244,122 +244,13 @@ def calificar_estudiante(request, curso_id, matricula_id):
     })
 
 
-def _lineas(texto):
-    """Una evidencia por línea (se ignoran las vacías y las viñetas del comienzo)."""
-    lineas = []
-    for linea in (texto or "").splitlines():
-        linea = linea.strip().lstrip("-•*·").strip()
-        if linea:
-            lineas.append(linea)
-    return lineas
-
-
-@staff_requerido
+@solo_admin
 def evidencias(request, curso_id):
-    """Propósitos del curso y sus evidencias de aprendizaje. Solo la administración (rectoría o secretaría) las edita."""
-    u = request.user
-    curso = curso_permitido(u, curso_id)
-    puede_editar = es_admin(u)
-    url = reverse("g_evidencias", args=[curso.pk])
-    if request.GET.get("periodo"):
-        url += f"?periodo={request.GET['periodo']}"
-
-    asignaciones = {a.materia_id: a for a in AsignacionDocente.objects.filter(curso=curso).select_related("docente")}
-    base = EvidenciaAprendizaje.objects.filter(curso=curso).select_related("materia").order_by("orden", "id")
-    todas = list(base)
-    ids = set(asignaciones) | {ev.materia_id for ev in todas}
-    materias = list(Materia.objects.filter(pk__in=ids).order_by("orden", "nombre"))
-    docentes = list(Usuario.objects.filter(rol="DOCENTE", is_active=True).order_by("first_name", "last_name", "username"))
-    origenes = list(Curso.objects.filter(evidencias__isnull=False).exclude(pk=curso.pk).select_related("anio", "grado")
-                    .distinct().order_by("-anio__nombre", "nombre"))
-    origenes.sort(key=lambda c: (c.grado_id != curso.grado_id,))  # los del mismo grado primero
-
-    if request.method == "POST":
-        if not puede_editar:
-            raise PermissionDenied
-        accion = request.POST.get("accion")
-        if accion == "copiar":
-            origen = next((c for c in origenes if str(c.pk) == request.POST.get("origen")), None)
-            if origen and not todas:
-                with transaction.atomic():
-                    n = 0
-                    for ev in EvidenciaAprendizaje.objects.filter(curso=origen):
-                        ev.copiar_a(curso)
-                        n += 1
-                    for a in AsignacionDocente.objects.filter(curso=origen):
-                        # El propósito también queda en este curso; si no tiene docente aquí, se deja el del curso de origen.
-                        AsignacionDocente.objects.get_or_create(curso=curso, materia_id=a.materia_id, defaults={"docente": a.docente})
-                messages.success(request, f"Se copiaron {n} evidencias de {origen}. Revisa los docentes de cada propósito.")
-            return redirect(url)
-
-        if accion == "nuevo_proposito":
-            existente = next((m for m in Materia.objects.all() if str(m.pk) == request.POST.get("existente")), None)
-            nombre = request.POST.get("nombre", "").strip()[:255]
-            lineas = _lineas(request.POST.get("evidencias_nuevas"))
-            docente = next((d for d in docentes if str(d.pk) == request.POST.get("docente")), None)
-            if not (existente or nombre):
-                messages.error(request, "Escribe el nombre del propósito o elige uno que ya exista.")
-            elif not lineas:
-                messages.error(request, "Escribe al menos una evidencia de aprendizaje (una por línea).")
-            else:
-                with transaction.atomic():
-                    materia = existente or Materia.objects.filter(nombre__iexact=nombre).first()
-                    if materia is None:
-                        orden = (Materia.objects.order_by("-orden").values_list("orden", flat=True).first() or 0) + 1
-                        materia = Materia.objects.create(nombre=nombre, orden=orden)
-                    elif not materia.activa:
-                        Materia.objects.filter(pk=materia.pk).update(activa=True)
-                    inicio = base.filter(materia=materia).count()
-                    for i, texto in enumerate(lineas, start=1):
-                        EvidenciaAprendizaje.objects.create(curso=curso, materia=materia, texto=texto, orden=inicio + i)
-                    if docente:
-                        AsignacionDocente.objects.update_or_create(curso=curso, materia=materia, defaults={"docente": docente})
-                messages.success(request, f"Propósito «{materia}» con {len(lineas)} evidencia(s) en {curso.nombre}."
-                                 + ("" if docente or materia.pk in asignaciones else " Falta elegir el docente que lo califica."))
-                return redirect(url)
-            return redirect(url)
-
-        # Guardar cambios de los propósitos que ya están en el curso
-        borradas, no_borradas, cambiadas, nuevas = 0, [], 0, 0
-        with transaction.atomic():
-            for ev in todas:
-                if request.POST.get(f"del_{ev.pk}"):
-                    if ev.calificaciones.exists():
-                        no_borradas.append(ev.texto[:60])
-                    else:
-                        ev.delete()
-                        borradas += 1
-                    continue
-                texto = request.POST.get(f"ev_{ev.pk}")
-                if texto is not None and texto.strip() and texto.strip() != ev.texto:
-                    EvidenciaAprendizaje.objects.filter(pk=ev.pk).update(texto=texto.strip())
-                    cambiadas += 1
-            for m in materias:
-                lineas = _lineas(request.POST.get(f"nuevas_{m.pk}"))
-                inicio = max([ev.orden for ev in todas if ev.materia_id == m.pk] + [0])
-                for i, texto in enumerate(lineas, start=1):
-                    EvidenciaAprendizaje.objects.create(curso=curso, materia=m, texto=texto, orden=inicio + i)
-                    nuevas += 1
-                docente = next((d for d in docentes if str(d.pk) == request.POST.get(f"doc_{m.pk}")), None)
-                a = asignaciones.get(m.pk)
-                if docente and (a is None or a.docente_id != docente.pk):
-                    AsignacionDocente.objects.update_or_create(curso=curso, materia=m, defaults={"docente": docente})
-        for texto in no_borradas:
-            messages.error(request, f"«{texto}» ya tiene calificaciones y no se puede borrar.")
-        partes = [f"{cambiadas} editada(s)"] * bool(cambiadas) + [f"{nuevas} nueva(s)"] * bool(nuevas) + [f"{borradas} borrada(s)"] * bool(borradas)
-        messages.success(request, "Evidencias guardadas" + (f": {', '.join(partes)}." if partes else ". No había cambios."))
-        return redirect(url)
-
-    bloques = []
-    for m in materias:
-        a = asignaciones.get(m.pk)
-        bloques.append({"materia": m, "docente": a.docente if a else None,
-                        "evidencias": [ev for ev in todas if ev.materia_id == m.pk]})
-    return render(request, "gestion/evidencias.html", {
-        "modulo": MODULOS["boletines"], "curso": curso, "bloques": bloques, "puede_editar": puede_editar,
-        "docentes": docentes, "origenes": origenes, "hay": bool(todas), "periodo_q": request.GET.get("periodo", ""),
-        "catalogo": [m for m in Materia.objects.all() if m.pk not in ids],
-    })
+    """Los propósitos y evidencias son del grado: este enlace (de boletines guardados o favoritos) lleva al grado."""
+    curso = get_object_or_404(Curso, pk=curso_id)
+    if curso.grado_id:
+        return redirect("admin:academico_grado_change", curso.grado_id)
+    return redirect("admin:academico_grado_changelist")
 
 
 NOMBRES_PERIODO = ["Primer periodo", "Segundo periodo", "Tercer periodo", "Cuarto periodo"]
@@ -528,8 +419,14 @@ def docente_detalle(request, docente_id):
     docente = get_object_or_404(Usuario, pk=docente_id, rol="DOCENTE")
     anio, anios = anio_elegido(request)
     cursos = list(Curso.objects.filter(anio=anio).select_related("grado", "director").order_by("grado__orden", "nombre")) if anio else []
-    materias = list(Materia.objects.filter(Q(activa=True) | Q(asignaciones__curso__in=cursos)).distinct())
     actuales = {(a.curso_id, a.materia_id): a for a in AsignacionDocente.objects.filter(curso__in=cursos).select_related("docente")}
+    # En cada curso salen los propósitos de su grado (y los que ya tenga asignados).
+    del_grado = {}
+    for g_id, m_id in Grado.propositos.through.objects.values_list("grado_id", "materia_id"):
+        del_grado.setdefault(g_id, set()).add(m_id)
+    ids = {m for c in cursos for m in del_grado.get(c.grado_id, ())} | {m for (_, m) in actuales}
+    materias = list(Materia.objects.filter(pk__in=ids))
+    por_curso = {c.pk: [m for m in materias if m.pk in del_grado.get(c.grado_id, ()) or (c.pk, m.pk) in actuales] for c in cursos}
 
     if request.method == "POST":
         marcadas = set(request.POST.getlist("asig"))
@@ -537,7 +434,7 @@ def docente_detalle(request, docente_id):
         reasignadas = 0
         with transaction.atomic():
             for c in cursos:
-                for m in materias:
+                for m in por_curso[c.pk]:
                     clave = f"{c.pk}-{m.pk}"
                     a = actuales.get((c.pk, m.pk))
                     if clave in marcadas:
@@ -564,7 +461,7 @@ def docente_detalle(request, docente_id):
     filas = []
     for c in cursos:
         celdas = []
-        for m in materias:
+        for m in por_curso[c.pk]:
             a = actuales.get((c.pk, m.pk))
             celdas.append({"clave": f"{c.pk}-{m.pk}", "materia": m, "mio": bool(a and a.docente_id == docente.pk),
                            "otro": a.docente if a and a.docente_id != docente.pk else None})
