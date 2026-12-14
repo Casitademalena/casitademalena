@@ -13,8 +13,8 @@
 {% block content %}
 <div class="imp-pasos">
   <p>1. <a href="{% url 'admin:academico_materia_plantilla' %}"><strong>Descarga la plantilla</strong></a> y llénala: una fila por evidencia,
-     con las columnas <strong>Grado</strong>, <strong>Propósito</strong>, <strong>Evidencia de aprendizaje</strong> y
-     <strong>Docente que califica</strong> (documento, opcional).<br>
+     con las columnas <strong>Grado</strong>, <strong>Propósito</strong> y
+     <strong>Evidencia de aprendizaje</strong>. Quién califica se asigna después en Panel → Docentes.<br>
      2. Súbela aquí. Verás una vista previa; <strong>no se guarda nada hasta que confirmes</strong>.<br>
      3. Si vuelves a subir el mismo archivo, lo que ya existe se salta: no se duplica.</p>
 </div>
@@ -49,11 +49,10 @@
 {% endif %}
 
 <table class="imp">
-  <thead><tr><th>Fila</th><th>Grado</th><th>Propósito</th><th>Evidencia de aprendizaje</th><th>Docente</th><th>Estado</th></tr></thead>
+  <thead><tr><th>Fila</th><th>Grado</th><th>Propósito</th><th>Evidencia de aprendizaje</th><th>Estado</th></tr></thead>
   <tbody>{% for f in resultado.filas %}
     <tr{% if f.estado == "error" %} class="fila-error"{% endif %}>
       <td>{{ f.numero }}</td><td>{{ f.grado }}</td><td>{{ f.proposito }}</td><td>{{ f.evidencia }}</td>
-      <td>{{ f.docente_nombre|default:f.docente }}</td>
       <td>{% if f.estado == "error" %}{% for e in f.errores %}<div class="imp-error">{{ e }}</div>{% endfor %}
           {% elif f.estado == "nueva" %}<span class="est-nueva">Nueva</span>
           {% elif f.estado == "existe" %}<span class="est-existe">Ya existe</span>
