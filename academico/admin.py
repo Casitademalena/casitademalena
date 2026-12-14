@@ -251,22 +251,22 @@ class CursoAdmin(admin.ModelAdmin):
             self.message_user(request, f"«{nombre}» ya tiene calificaciones en este curso y se dejó.", messages.WARNING)
 
 
-class PropositoForm(forms.ModelForm):
-    """Un propósito se crea junto con sus evidencias de aprendizaje y los cursos donde se evalúa."""
+def cursos_del_grado(grados):
+    """Cursos del año activo de esos grados: todos los cursos de un mismo grado llevan los mismos propósitos."""
+    return Curso.objects.filter(anio__activo=True, grado__in=grados).order_by("grado__orden", "nombre")
 
-    cursos = forms.ModelMultipleChoiceField(
-        queryset=Curso.objects.none(), required=False, widget=forms.CheckboxSelectMultiple, label="Agregar a los cursos",
-        help_text="Marca los cursos del año activo donde se evalúa este propósito: se le agrega al curso (si no lo tenía) "
-                  "con las evidencias nuevas que escribas abajo.",
-    )
-    evidencias = forms.CharField(
-        required=False, widget=forms.Textarea(attrs={"rows": 6, "cols": 80}), label="Evidencias de aprendizaje nuevas",
-        help_text="Una por línea. Se agregan a cada curso marcado arriba. Las que ya existen se ven, se editan y se "
-                  "agregan una a una en la tabla de abajo.",
+
+class PropositoForm(forms.ModelForm):
+    """Un propósito se evalúa por grado: se agrega a todos los cursos del año activo de los grados marcados."""
+
+    grados = forms.ModelMultipleChoiceField(
+        queryset=Grado.objects.all(), required=False, widget=forms.CheckboxSelectMultiple, label="Grados donde se evalúa",
+        help_text="Se agrega a todos los cursos del año activo de cada grado marcado. Sus evidencias de aprendizaje se "
+                  "escriben en la tabla de abajo; las nuevas se copian a los demás cursos del mismo grado.",
     )
     docente = forms.ModelChoiceField(
         queryset=None, required=False, label="Docente que lo califica",
-        help_text="Para los cursos marcados que aún no tienen este propósito. Si lo dejas vacío, queda con el director(a) de grupo.",
+        help_text="Para los cursos que aún no tienen este propósito. Si lo dejas vacío, queda con el director(a) de grupo.",
     )
 
     class Meta:
@@ -277,15 +277,15 @@ class PropositoForm(forms.ModelForm):
     def __init__(self, *args, **kwargs):
         from cuentas.models import Usuario
         super().__init__(*args, **kwargs)
-        self.fields["cursos"].queryset = Curso.objects.filter(anio__activo=True).order_by("grado__orden", "nombre")
         self.fields["docente"].queryset = Usuario.objects.filter(rol="DOCENTE", is_active=True)
+        if self.instance.pk:
+            con = set(AsignacionDocente.objects.filter(materia=self.instance, curso__anio__activo=True)
+                      .values_list("curso__grado_id", flat=True))
+            self.fields["grados"].initial = [g for g in con if g]
 
     def clean(self):
         datos = super().clean()
-        datos["evidencias_lista"] = leer_evidencias(datos.get("evidencias"))
-        if datos["evidencias_lista"] and not datos.get("cursos"):
-            self.add_error("cursos", "Marca al menos un curso para las evidencias.")
-        sin_docente = [c for c in datos.get("cursos") or [] if not c.director_id and not datos.get("docente")
+        sin_docente = [c for c in cursos_del_grado(datos.get("grados") or []) if not c.director_id and not datos.get("docente")
                        and not (self.instance.pk and AsignacionDocente.objects.filter(curso=c, materia=self.instance).exists())]
         if sin_docente:
             self.add_error("docente", f"«{sin_docente[0]}» no tiene director(a) de grupo: elige quién califica.")
@@ -318,7 +318,7 @@ class MateriaAdmin(admin.ModelAdmin):
     search_fields = ("nombre",)
     fieldsets = (
         ("Propósito", {"fields": ("nombre", "orden", "activa")}),
-        ("Evidencias de aprendizaje", {"fields": ("cursos", "evidencias", "docente")}),
+        ("Grados y docente", {"fields": ("grados", "docente")}),
     )
     inlines = [EvidenciasDelPropositoInline]
 
@@ -328,12 +328,27 @@ class MateriaAdmin(admin.ModelAdmin):
 
 
     def save_related(self, request, form, formsets, change):
-        super().save_related(request, form, formsets, change)
         materia, d = form.instance, form.cleaned_data
-        for curso in d.get("cursos") or []:
-            if not AsignacionDocente.objects.filter(curso=curso, materia=materia).exists():
-                AsignacionDocente.objects.create(curso=curso, materia=materia, docente=d.get("docente") or curso.director)
-            agregar_evidencias(curso, materia, d.get("evidencias_lista", []))
+        docente = d.get("docente")
+        nuevas = []
+        for fs in formsets:
+            if fs.model is EvidenciaAprendizaje:
+                nuevas = [f for f in fs.forms if f.instance.pk is None and f.has_changed() and f not in fs.deleted_forms]
+        super().save_related(request, form, formsets, change)
+        cursos = set(cursos_del_grado(d.get("grados") or []))
+        # Una evidencia nueva se copia a los demás cursos del mismo grado (todos llevan los mismos propósitos).
+        for f in nuevas:
+            ev = f.instance
+            if not ev.pk:
+                continue
+            cursos.add(ev.curso)
+            for otro in Curso.objects.filter(anio=ev.curso.anio, grado=ev.curso.grado).exclude(pk=ev.curso_id) if ev.curso.grado_id else []:
+                cursos.add(otro)
+                if not EvidenciaAprendizaje.objects.filter(curso=otro, materia=materia, texto=ev.texto).exists():
+                    EvidenciaAprendizaje.objects.create(curso=otro, materia=materia, texto=ev.texto, orden=ev.orden)
+        for curso in cursos:
+            if not AsignacionDocente.objects.filter(curso=curso, materia=materia).exists() and (docente or curso.director):
+                AsignacionDocente.objects.create(curso=curso, materia=materia, docente=docente or curso.director)
 
 
 @admin.register(AsignacionDocente)

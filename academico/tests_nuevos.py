@@ -620,30 +620,29 @@ class PropositosAlCrearCursoTest(Base):
 class PropositoConEvidenciasTest(Base):
     """Las evidencias son parte del propósito: se crean en el mismo formulario."""
 
-    def test_crear_proposito_con_evidencias_en_varios_cursos(self):
+    def test_crear_proposito_por_grado(self):
+        """El propósito va a todos los cursos del grado; la evidencia escrita en uno se copia a los demás del grado."""
+        b = Curso.objects.create(anio=self.anio, nombre="Transición B", grado=self.grado, director=self.prof)
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         r = self.client.post(reverse("admin:academico_materia_add"), {
-            "nombre": "Disfrutan aprender", "orden": 5, "activa": "on", "cursos": [self.curso.pk, self.otro_curso.pk],
-            "evidencias": "Explora con curiosidad\n- Pregunta por qué", "docente": self.prof2.pk, **sin_filas()})
+            "nombre": "Disfrutan aprender", "orden": 5, "activa": "on", "grados": [self.grado.pk], "docente": self.prof2.pk,
+            **sin_filas(total=1), "evidencias-0-curso": self.curso.pk, "evidencias-0-texto": "Explora con curiosidad",
+            "evidencias-0-orden": 1})
         self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
         m = Materia.objects.get(nombre="Disfrutan aprender")
-        for c in (self.curso, self.otro_curso):
+        for c in (self.curso, b):
             self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=c, materia=m).values_list("texto", flat=True)),
-                             ["Explora con curiosidad", "Pregunta por qué"])
+                             ["Explora con curiosidad"])
             self.assertEqual(AsignacionDocente.objects.get(curso=c, materia=m).docente, self.prof2)
+        self.assertFalse(AsignacionDocente.objects.filter(curso=self.otro_curso, materia=m).exists())
 
     def test_formulario_del_proposito_muestra_sus_evidencias(self):
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         r = self.client.get(reverse("admin:academico_materia_change", args=[self.cog.pk]))
         self.assertContains(r, "Cuenta hasta 100")
-        self.assertContains(r, "Evidencias de aprendizaje nuevas")
-
-    def test_evidencias_sin_curso_dan_error(self):
-        self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
-        r = self.client.post(reverse("admin:academico_materia_add"), {
-            "nombre": "X", "orden": 6, "activa": "on", "evidencias": "Algo", **sin_filas()})
-        self.assertEqual(r.status_code, 200)
-        self.assertFalse(Materia.objects.filter(nombre="X").exists())
+        self.assertContains(r, "Grados donde se evalúa")
+        self.assertNotContains(r, "Evidencias de aprendizaje nuevas")
+        self.assertNotContains(r, "Agregar a los cursos")
 
     def test_evidencia_calificada_no_se_borra_desde_el_proposito(self):
         CalificacionEvidencia.objects.create(matricula=self.m_ana, evidencia=self.e1, periodo=self.p2, valor="LOGRADO")

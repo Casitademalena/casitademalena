@@ -45,6 +45,14 @@ En Railway: **primero saca una copia** («copia-diaria» → *Run now*), luego a
 al servicio web y vuelve a desplegar. Corre **una sola vez** (queda anotado en la configuración del colegio) y desde
 ese momento `CARGAR_DEMO` y `REINICIAR_BOLETINES` ya no hacen nada. Luego quita las tres variables.
 
+## Versión 10: propósitos por grado
+
+- **Propósitos** (admin) → el formulario ya no tiene «Agregar a los cursos» ni «Evidencias de aprendizaje nuevas». Ahora
+  se marcan los **grados donde se evalúa** (Párvulos, Prejardín, Jardín, Transición) y el propósito se agrega a **todos
+  los cursos del año activo** de esos grados, con el docente elegido o el director(a) de grupo.
+- Las evidencias se agregan en la tabla de abajo; una evidencia nueva escrita para un curso se **copia a los demás
+  cursos del mismo grado**.
+
 ## Versión 9: módulo de cursos, personas autorizadas y foto en el boletín
 
 - **Cursos** (Panel → Administración, solo rectoría y secretaría): por año, crear un curso, cambiar sus datos, marcar
