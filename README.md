@@ -45,6 +45,17 @@ En Railway: **primero saca una copia** («copia-diaria» → *Run now*), luego a
 al servicio web y vuelve a desplegar. Corre **una sola vez** (queda anotado en la configuración del colegio) y desde
 ese momento `CARGAR_DEMO` y `REINICIAR_BOLETINES` ya no hacen nada. Luego quita las tres variables.
 
+## Versión 11: importar propósitos y evidencias desde Excel
+
+- **Propósitos** (admin) → botones **«Descargar plantilla»** e **«Importar desde Excel»**. La plantilla tiene una fila por
+  evidencia: **Grado**, **Propósito**, **Evidencia de aprendizaje** y **Docente que califica** (documento, opcional).
+- Al subir el archivo sale una **vista previa**: evidencias nuevas, las que ya existen, filas repetidas, propósitos que se
+  crearán y los **errores** por fila (grado que no existe, celdas vacías, docente no encontrado). Nada se guarda hasta
+  pulsar «Confirmar e importar», y con errores no se puede confirmar.
+- **Reimportar no duplica**: una evidencia con el mismo texto, propósito y grado se salta (sin importar mayúsculas ni espacios).
+- Lo importado va al grado y a todos sus cursos del año activo en adelante. Si se indica docente, queda calificando ese
+  propósito en todos los cursos del grado. Lógica en `academico/importar.py`.
+
 ## Versión 10: propósitos por grado
 
 - Los **propósitos y sus evidencias son del grado**, no del curso. Todos los cursos de un grado llevan los mismos.
