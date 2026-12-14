@@ -66,7 +66,7 @@ class Curso(models.Model):
         help_text="Nivel del curso (Párvulos, Prejardín, Jardín, Transición).",
     )
     jornada = models.CharField(max_length=6, choices=Jornada.choices, default=Jornada.MANANA)
-    sede = models.CharField(max_length=40, default="Sede A")
+    sede = models.CharField(max_length=40, default="Principal")
     director = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
         related_name="cursos_dirigidos", limit_choices_to={"rol": "DOCENTE"},
