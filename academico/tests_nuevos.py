@@ -263,7 +263,7 @@ class BoletinDescriptivoTest(Base):
     def test_curso_nuevo_del_grado_hereda_propositos_y_evidencias(self):
         self.entrar("sec")
         self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
-            "nombre": "Transición B", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk})
+            "nombre": "Transición B", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Principal", "director": self.prof2.pk})
         b = Curso.objects.get(nombre="Transición B")
         self.assertEqual(sorted(EvidenciaAprendizaje.objects.filter(curso=b).values_list("texto", flat=True)),
                          ["Cuenta hasta 100", "Escribe números", "Says hello and goodbye"])
@@ -292,10 +292,17 @@ class CursosModuloTest(Base):
         self.assertNotContains(self.client.get(reverse("g_boletines")), "a otro año")
         self.assertContains(self.client.get(reverse("g_cursos")), "Nuevo curso en 2026")
 
+    def test_sede_por_defecto_es_principal(self):
+        self.entrar("sec")
+        r = self.client.get(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}")
+        self.assertContains(r, 'value="Principal"')
+        self.assertNotContains(r, "Sede A")
+        self.assertEqual(Curso._meta.get_field("sede").default, "Principal")
+
     def test_crear_curso_y_agregar_niños(self):
         self.entrar("sec")
         r = self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
-            "nombre": "Párvulos A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof2.pk})
+            "nombre": "Párvulos A", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Principal", "director": self.prof2.pk})
         c = Curso.objects.get(nombre="Párvulos A")
         self.assertRedirects(r, reverse("g_curso", args=[c.pk]))
         self.assertEqual(c.anio, self.anio)
@@ -321,7 +328,7 @@ class CursosModuloTest(Base):
     def test_nombre_repetido_en_el_mismo_año(self):
         self.entrar("sec")
         r = self.client.post(reverse("g_curso_nuevo") + f"?anio={self.anio.pk}", {
-            "nombre": "transición a", "jornada": "MANANA", "sede": "Sede A"})
+            "nombre": "transición a", "jornada": "MANANA", "sede": "Principal"})
         self.assertEqual(r.status_code, 200)
         self.assertEqual(Curso.objects.filter(anio=self.anio).count(), 2)
 
@@ -331,7 +338,7 @@ class CursosModuloTest(Base):
         EvidenciaGrado.objects.create(grado=jardin, materia=self.cog, texto="Cuenta hasta 20", orden=1)
         self.entrar("sec")
         self.client.post(reverse("g_curso", args=[self.curso.pk]), {
-            "nombre": "Transición A", "grado": jardin.pk, "jornada": "MANANA", "sede": "Sede A", "director": self.prof.pk})
+            "nombre": "Transición A", "grado": jardin.pk, "jornada": "MANANA", "sede": "Principal", "director": self.prof.pk})
         self.assertEqual(list(EvidenciaAprendizaje.objects.filter(curso=self.curso).values_list("texto", flat=True)), ["Cuenta hasta 20"])
         self.assertFalse(AsignacionDocente.objects.filter(curso=self.curso, materia=self.ing).exists())
 
@@ -584,7 +591,7 @@ class CursoAdminSinPropositosTest(Base):
     def test_curso_creado_en_el_admin_hereda_su_grado(self):
         self.client.force_login(Usuario.objects.create_superuser("root", password="x"))
         r = self.client.post(reverse("admin:academico_curso_add"), {
-            "anio": self.anio.pk, "nombre": "Transición C", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Sede A",
+            "anio": self.anio.pk, "nombre": "Transición C", "grado": self.grado.pk, "jornada": "MANANA", "sede": "Principal",
             "director": self.prof.pk})
         self.assertEqual(r.status_code, 302)
         c = Curso.objects.get(nombre="Transición C")
