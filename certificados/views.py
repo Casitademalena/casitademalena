@@ -64,7 +64,6 @@ def redactar(estudiante, tipo, detalle):
 
 class EmitirForm(forms.Form):
     tipo = forms.ChoiceField(choices=Certificado.Tipo.choices, widget=forms.RadioSelect)
-    dirigido_a = forms.CharField(max_length=150, initial="A QUIEN INTERESE", label="Dirigido a")
 
 
 @solo_admin
@@ -130,7 +129,7 @@ def emitir(request, estudiante_id):
                 hasta = next((p for p in m.periodos_lista if str(p.pk) == m.hasta), None)
                 detalle.append(_detalle(m, hasta))
         cert = Certificado(
-            estudiante=est, tipo=tipo, dirigido_a=form.cleaned_data["dirigido_a"].upper(),
+            estudiante=est, tipo=tipo,
             texto=redactar(est, tipo, detalle), detalle=detalle, emitido_por=request.user,
             codigo=_codigo(request.POST.get("codigo")),
         )

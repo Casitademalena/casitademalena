@@ -17,7 +17,6 @@
         <select name="hasta_{{ m.pk }}" style="width:auto"><option value="">{% if m.curso.anio.activo %}Periodos cerrados a la fecha{% else %}Año completo{% endif %}</option>{% for p in m.periodos_lista %}<option value="{{ p.pk }}"{% if p.pk|stringformat:"d" == m.hasta %} selected{% endif %}>Hasta {{ p.nombre|lower }}</option>{% endfor %}</select></div>
     {% empty %}<p>No tiene matrículas registradas.</p>{% endfor %}
     </div></section>
-  <div class="campo">{{ form.dirigido_a.label_tag }}{{ form.dirigido_a }}</div>
   <button class="boton rojo" type="submit">Ver vista previa</button>
   <p class="ayuda">Primero lo revisas. La familia solo lo ve cuando pulses «Autorizar».</p>
 </form>
