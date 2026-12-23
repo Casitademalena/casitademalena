@@ -1,6 +1,9 @@
 /* Boletín y certificado: formato carta, listo para imprimir o guardar en PDF */
 body.impresion { background: #f3f4f6; }
 .barra-impresion { max-width: 216mm; margin: 1rem auto; display: flex; gap: .6rem; }
+.barra-previa { position: sticky; top: 0; z-index: 5; max-width: 216mm; margin: 0 auto 1rem; padding: .8rem 1rem; display: flex; flex-wrap: wrap; align-items: center; gap: .6rem;
+  background: #fff; border-bottom: 1px solid var(--linea); box-shadow: 0 4px 12px rgba(15, 23, 42, .08); }
+.barra-previa p { margin: 0; flex: 1 1 16rem; }
 .boletin, .certificado { background: #fff; max-width: 216mm; margin: 0 auto 1.5rem; padding: 12mm 12mm 10mm; box-shadow: 0 1px 4px rgba(0,0,0,.12); font-size: 12px; line-height: 1.35; }
 .boletin-pantalla .boletin { box-shadow: none; padding: 0; max-width: none; font-size: 14px; }
 .bol-cab { display: flex; align-items: center; gap: 14px; border-bottom: 3px solid var(--azul); padding-bottom: 8px; margin-bottom: 8px; }
