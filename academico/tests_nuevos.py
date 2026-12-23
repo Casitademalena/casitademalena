@@ -544,7 +544,7 @@ class DocumentosTest(Base):
 
 class CertificadosTest(Base):
     def previa(self, **datos):
-        return self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "X", **datos})
+        return self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", **datos})
 
     def autorizar(self, **datos):
         """Pasa por la vista previa y pulsa «Autorizar», como en pantalla."""
@@ -601,17 +601,18 @@ class CertificadosTest(Base):
 
     def test_corregir_conserva_lo_escrito(self):
         self.entrar("sec")
-        r = self.previa(tipo="HISTORICO", dirigido_a="Colegio Nuevo", matriculas=[self.m_ana.pk],
+        r = self.previa(tipo="HISTORICO", matriculas=[self.m_ana.pk],
                         **{f"hasta_{self.m_ana.pk}": self.p1.pk}, accion="corregir")
-        self.assertContains(r, "Colegio Nuevo")
         self.assertContains(r, f'<option value="{self.p1.pk}" selected>')
         self.assertFalse(Certificado.objects.exists())
 
     def test_certificado_activo(self):
         self.entrar("sec")
-        r = self.autorizar(dirigido_a="A quien interese")
+        self.assertNotContains(self.client.get(reverse("certificado_emitir", args=[self.ana.pk])), "irigido a")
+        r = self.autorizar()
         cert = Certificado.objects.get()
         self.assertRedirects(r, reverse("certificado", args=[cert.pk]))
+        self.assertContains(self.client.get(reverse("certificado", args=[cert.pk])), "A QUIEN INTERESE")
         self.assertIn("ACTIVO(A)", cert.texto)
         self.assertIn("TRANSICIÓN", cert.texto)
         self.assertEqual(cert.numero, 1)
