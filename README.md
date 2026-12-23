@@ -186,6 +186,8 @@ usan letra de 16 px para que el iPhone no haga zoom al escribir). El boletín im
   Para que alguien entre con cédula, escríbela en Admin → Usuarios → campo «Documento».
 - **Olvidé mi contraseña**: se pide el correo; llega un enlace para crear una nueva (y el correo le recuerda su cédula).
   Por eso cada acudiente necesita un correo registrado.
+- **Contraseña**: mínimo 6 caracteres; puede ser el mismo número de cédula. Se rechazan las muy comunes («123456») y las
+  parecidas al nombre. Se ajusta en `config/settings.py` (`AUTH_PASSWORD_VALIDATORS`).
 - El bloqueo por intentos fallidos cuenta la cuenta, no lo que se escribe: alternar cédula y usuario no da más intentos.
 
 ## Usuarios de demo (clave de todos: `Demo-12345-xyz`)
