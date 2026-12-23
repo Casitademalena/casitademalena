@@ -42,6 +42,7 @@ body.impresion { background: #f3f4f6; }
   @page { size: letter; margin: 10mm; }
   body.impresion { background: #fff; }
   .boletin, .certificado { box-shadow: none; margin: 0; padding: 0; max-width: none; }
+  .certificado { min-height: 250mm; }  /* cabe en una hoja carta: con más, salía una segunda hoja en blanco */
   .boletin { page-break-after: always; }
   .boletin:last-child { page-break-after: auto; }
   .bol-tabla tr, .bol-dim { page-break-inside: avoid; }
