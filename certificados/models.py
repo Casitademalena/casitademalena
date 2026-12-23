@@ -16,7 +16,8 @@ class Certificado(models.Model):
     numero = models.PositiveIntegerField("número", unique=True, editable=False)
     estudiante = models.ForeignKey(Estudiante, on_delete=models.PROTECT, related_name="certificados")
     tipo = models.CharField(max_length=10, choices=Tipo.choices)
-    dirigido_a = models.CharField("dirigido a", max_length=150, default="A QUIEN INTERESE")
+    dirigido_a = models.CharField("dirigido a", max_length=150, blank=True, default="",
+                                  help_text="Solo lo tienen los certificados emitidos antes de quitar este dato.")
     texto = models.TextField(editable=False)
     detalle = models.JSONField(default=list, editable=False, help_text="Años y grados certificados.")
     codigo = models.UUIDField("código de verificación", default=uuid.uuid4, unique=True, editable=False)

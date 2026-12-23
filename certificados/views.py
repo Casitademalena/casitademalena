@@ -44,17 +44,20 @@ def _detalle(matricula, hasta_periodo=None):
     }
 
 
+NIVEL = "de educación básica preescolar"
+
+
 def redactar(estudiante, tipo, detalle):
     doc = f"{estudiante.get_tipo_documento_display().lower()} N° {estudiante.documento}"
     nombre = f"{estudiante.nombres} {estudiante.apellidos}".upper()
     if tipo == Certificado.Tipo.ACTIVO:
         d = detalle[0]
         return (f"Que {nombre}, identificado(a) con {doc}, se encuentra matriculado(a) y ACTIVO(A) en esta institución "
-                f"en el grado {d['grado'].upper()} ({d['curso']}), jornada {d['jornada'].lower()}, durante el año lectivo "
+                f"en el grado {d['grado'].upper()} ({d['curso']}) {NIVEL}, jornada {d['jornada'].lower()}, durante el año lectivo "
                 f"{d['anio']}, desde el {d['desde']}.")
     partes = []
     for d in detalle:
-        p = f"el grado {d['grado'].upper()} en el año lectivo {d['anio']} (jornada {d['jornada'].lower()}"
+        p = f"el grado {d['grado'].upper()} {NIVEL} en el año lectivo {d['anio']} (jornada {d['jornada'].lower()}"
         if d["periodos"]:
             p += f"; periodos cursados: {', '.join(d['periodos']).lower()}"
         p += f"; {d['estado']})"
