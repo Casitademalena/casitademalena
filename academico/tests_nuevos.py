@@ -612,7 +612,8 @@ class CertificadosTest(Base):
         r = self.autorizar()
         cert = Certificado.objects.get()
         self.assertRedirects(r, reverse("certificado", args=[cert.pk]))
-        self.assertContains(self.client.get(reverse("certificado", args=[cert.pk])), "A QUIEN INTERESE")
+        self.assertNotContains(self.client.get(reverse("certificado", args=[cert.pk])), "A QUIEN INTERESE")
+        self.assertIn(") de educación básica preescolar, jornada", cert.texto)
         self.assertIn("ACTIVO(A)", cert.texto)
         self.assertIn("TRANSICIÓN", cert.texto)
         self.assertEqual(cert.numero, 1)
@@ -624,6 +625,7 @@ class CertificadosTest(Base):
         self.autorizar(tipo="HISTORICO", matriculas=[self.m_ana.pk], **{f"hasta_{self.m_ana.pk}": self.p1.pk})
         cert = Certificado.objects.get()
         self.assertIn("cursó", cert.texto)
+        self.assertIn("TRANSICIÓN de educación básica preescolar en el año", cert.texto)
         self.assertIn("primer periodo", cert.texto)
         self.assertIn("retirado(a)", cert.texto)
 

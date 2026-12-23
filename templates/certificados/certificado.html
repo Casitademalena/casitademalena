@@ -22,7 +22,7 @@
   {% if vista_previa %}<p class="anulado">VISTA PREVIA · SIN VALIDEZ</p>{% endif %}
   {% if cert.anulado %}<p class="anulado">ANULADO</p>{% endif %}
   <div class="cuerpo">
-    <p><strong>{{ cert.dirigido_a }}</strong></p>
+    {% if cert.dirigido_a %}<p><strong>{{ cert.dirigido_a }}</strong></p>{% endif %}
     <h1>LA RECTORÍA DE {{ COLEGIO.nombre|upper }}<br>CERTIFICA:</h1>
     <p>{{ cert.texto }}</p>
     <p>Se expide a solicitud del interesado en {{ COLEGIO.ciudad|default:"Floridablanca" }}, el {{ fecha_texto }}.</p>
