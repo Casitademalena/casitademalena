@@ -543,9 +543,73 @@ class DocumentosTest(Base):
 
 
 class CertificadosTest(Base):
+    def previa(self, **datos):
+        return self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "X", **datos})
+
+    def autorizar(self, **datos):
+        """Pasa por la vista previa y pulsa «Autorizar», como en pantalla."""
+        cert = self.previa(**datos).context["cert"]
+        return self.previa(**datos, accion="autorizar", codigo=str(cert.codigo), texto_visto=cert.texto)
+
+    def test_la_vista_previa_no_llega_a_la_familia(self):
+        self.entrar("sec")
+        r = self.previa()
+        self.assertContains(r, "VISTA PREVIA")
+        self.assertContains(r, "ACTIVO(A)")
+        self.assertFalse(Certificado.objects.exists())
+        self.entrar("papa")
+        self.assertContains(self.client.get(reverse("certificados_estudiante", args=[self.ana.pk])), "No hay certificados emitidos")
+        self.entrar("sec")
+        self.autorizar()
+        self.entrar("papa")
+        self.assertContains(self.client.get(reverse("certificados_estudiante", args=[self.ana.pk])), "Certificado N° 1")
+
+    def test_autorizar_dos_veces_no_duplica(self):
+        self.entrar("sec")
+        cert = self.previa().context["cert"]
+        for _ in range(2):
+            r = self.previa(accion="autorizar", codigo=str(cert.codigo), texto_visto=cert.texto)
+            self.assertEqual(r.status_code, 302)
+        self.assertEqual(Certificado.objects.count(), 1)
+
+    def test_si_cambian_los_datos_se_revisa_de_nuevo(self):
+        self.entrar("sec")
+        cert = self.previa().context["cert"]
+        self.ana.nombres = "Ana Lucía"
+        self.ana.save()
+        r = self.previa(accion="autorizar", codigo=str(cert.codigo), texto_visto=cert.texto)
+        self.assertContains(r, "cambiaron")
+        self.assertContains(r, "ANA LUCÍA")
+        self.assertFalse(Certificado.objects.exists())
+
+    def test_eliminar_solo_los_anulados(self):
+        self.entrar("sec")
+        self.autorizar()
+        cert = Certificado.objects.get()
+        url = reverse("certificado_eliminar", args=[cert.pk])
+        self.client.post(url)
+        self.assertTrue(Certificado.objects.exists())
+        self.assertNotContains(self.client.get(reverse("certificados")), url)
+        self.client.post(reverse("certificado_anular", args=[cert.pk]))
+        self.assertContains(self.client.get(reverse("certificados")), url)
+        self.entrar("prof")
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.entrar("sec")
+        self.assertEqual(self.client.get(url).status_code, 405)
+        self.client.post(url)
+        self.assertFalse(Certificado.objects.exists())
+
+    def test_corregir_conserva_lo_escrito(self):
+        self.entrar("sec")
+        r = self.previa(tipo="HISTORICO", dirigido_a="Colegio Nuevo", matriculas=[self.m_ana.pk],
+                        **{f"hasta_{self.m_ana.pk}": self.p1.pk}, accion="corregir")
+        self.assertContains(r, "Colegio Nuevo")
+        self.assertContains(r, f'<option value="{self.p1.pk}" selected>')
+        self.assertFalse(Certificado.objects.exists())
+
     def test_certificado_activo(self):
         self.entrar("sec")
-        r = self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "A quien interese"})
+        r = self.autorizar(dirigido_a="A quien interese")
         cert = Certificado.objects.get()
         self.assertRedirects(r, reverse("certificado", args=[cert.pk]))
         self.assertIn("ACTIVO(A)", cert.texto)
@@ -556,8 +620,7 @@ class CertificadosTest(Base):
         self.m_ana.estado = Matricula.Estado.RETIRADA
         self.m_ana.save()
         self.entrar("sec")
-        self.client.post(reverse("certificado_emitir", args=[self.ana.pk]),
-                         {"tipo": "HISTORICO", "dirigido_a": "X", "matriculas": [self.m_ana.pk], f"hasta_{self.m_ana.pk}": self.p1.pk})
+        self.autorizar(tipo="HISTORICO", matriculas=[self.m_ana.pk], **{f"hasta_{self.m_ana.pk}": self.p1.pk})
         cert = Certificado.objects.get()
         self.assertIn("cursó", cert.texto)
         self.assertIn("primer periodo", cert.texto)
@@ -565,7 +628,7 @@ class CertificadosTest(Base):
 
     def test_acceso_y_verificacion(self):
         self.entrar("sec")
-        self.client.post(reverse("certificado_emitir", args=[self.ana.pk]), {"tipo": "ACTIVO", "dirigido_a": "X"})
+        self.autorizar()
         cert = Certificado.objects.get()
         self.entrar("papa")
         self.assertEqual(self.client.get(reverse("certificado", args=[cert.pk])).status_code, 200)

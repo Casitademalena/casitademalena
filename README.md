@@ -224,7 +224,7 @@ todos sus propósitos con el docente que los califica.
 | Estudiantes (ficha) | — | ficha de los niños de sus cursos | ficha completa con acudientes y pensiones |
 | Mensajería | lee y responde **solo a quien le escribió** | escribe a todo el curso o a familias escogidas | igual, y a todos los cursos |
 | Pagos de pensión | ve meses pagados/pendientes y recibe el aviso | — | tabla por curso: un clic marca/desmarca; recordatorio por correo |
-| Certificados de estudio | ve e imprime los emitidos | — | «estudia actualmente» o «estudió» (años, grados y periodos); número y código de verificación |
+| Certificados de estudio | ve e imprime los emitidos | — | «estudia actualmente» o «estudió» (años, grados y periodos); vista previa y luego «Autorizar» (hasta entonces la familia no lo ve); número y código de verificación |
 | Documentos del colegio | ve/descarga | ve/descarga | sube PDF/Word/Excel/imagen, elige quién lo ve y si es de un curso |
 | Tareas, observador, asistencia, prematrícula | consulta | registra por curso | todo |
 

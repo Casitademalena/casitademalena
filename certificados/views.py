@@ -1,3 +1,5 @@
+import uuid
+
 from django import forms
 from django.contrib import messages
 from django.db.models import Q
@@ -84,8 +86,16 @@ def lista(request):
     })
 
 
+def _codigo(valor):
+    try:
+        return uuid.UUID(valor or "")
+    except ValueError:
+        return uuid.uuid4()
+
+
 @solo_admin
 def emitir(request, estudiante_id):
+    """Formulario → vista previa (no guarda nada) → «Autorizar» crea el certificado y la familia lo ve."""
     est = get_object_or_404(Estudiante, pk=estudiante_id)
     mats = list(Matricula.objects.filter(estudiante=est).exclude(estado=Matricula.Estado.PENDIENTE)
                 .select_related("curso__anio", "curso__grado").order_by("curso__anio__nombre"))
@@ -96,6 +106,13 @@ def emitir(request, estudiante_id):
         por_anio.setdefault(p.anio_id, []).append(p)
     for m in mats:
         m.periodos_lista = por_anio.get(m.curso.anio_id, [])
+        # Al volver a corregir desde la vista previa se conserva lo que se había marcado.
+        m.marcada = request.method != "POST" or str(m.pk) in request.POST.getlist("matriculas")
+        m.hasta = request.POST.get(f"hasta_{m.pk}", "")
+    accion = request.POST.get("accion")
+    contexto = {"modulo": MODULOS["certificados"], "estudiante": est, "matriculas": mats, "activa": activa, "form": form}
+    if accion == "corregir":
+        return render(request, "certificados/emitir.html", contexto)
     if request.method == "POST" and form.is_valid():
         tipo = form.cleaned_data["tipo"]
         if tipo == Certificado.Tipo.ACTIVO:
@@ -107,20 +124,33 @@ def emitir(request, estudiante_id):
             elegidas = [m for m in mats if str(m.pk) in request.POST.getlist("matriculas")]
             if not elegidas:
                 messages.error(request, "Marca al menos un año para certificar.")
-                return render(request, "certificados/emitir.html", {"modulo": MODULOS["certificados"], "estudiante": est, "matriculas": mats, "activa": activa, "form": form})
+                return render(request, "certificados/emitir.html", contexto)
             detalle = []
             for m in elegidas:
-                hasta = next((p for p in m.periodos_lista if str(p.pk) == request.POST.get(f"hasta_{m.pk}")), None)
+                hasta = next((p for p in m.periodos_lista if str(p.pk) == m.hasta), None)
                 detalle.append(_detalle(m, hasta))
-        cert = Certificado.objects.create(
+        cert = Certificado(
             estudiante=est, tipo=tipo, dirigido_a=form.cleaned_data["dirigido_a"].upper(),
             texto=redactar(est, tipo, detalle), detalle=detalle, emitido_por=request.user,
+            codigo=_codigo(request.POST.get("codigo")),
         )
-        messages.success(request, f"Certificado N° {cert.numero} generado.")
-        return redirect("certificado", cert_id=cert.pk)
-    return render(request, "certificados/emitir.html", {
-        "modulo": MODULOS["certificados"], "estudiante": est, "matriculas": mats, "activa": activa, "form": form,
-    })
+        if accion == "autorizar":
+            # El código viaja desde la vista previa: tocar dos veces «Autorizar» no crea dos certificados.
+            previo = Certificado.objects.filter(codigo=cert.codigo, estudiante=est).first()
+            if previo:
+                return redirect("certificado", cert_id=previo.pk)
+            # Solo se autoriza lo que se vio: si los datos cambiaron mientras tanto, se muestra de nuevo.
+            if request.POST.get("texto_visto") == cert.texto:
+                cert.save()
+                messages.success(request, f"Certificado N° {cert.numero} autorizado. La familia ya lo puede ver.")
+                return redirect("certificado", cert_id=cert.pk)
+            contexto["cambio"] = True
+        return render(request, "certificados/certificado.html", {
+            **contexto, "cert": cert, "vista_previa": True, "fecha_texto": fecha_larga(timezone.localdate()),
+            "enviados": [(k, v) for k in request.POST if k not in ("csrfmiddlewaretoken", "accion", "codigo", "texto_visto")
+                         for v in request.POST.getlist(k)],
+        })
+    return render(request, "certificados/emitir.html", contexto)
 
 
 def _puede_ver(usuario, cert):
@@ -150,6 +180,20 @@ def anular(request, cert_id):
     cert.anulado = True
     cert.save(update_fields=["anulado"])
     messages.success(request, f"Certificado N° {cert.numero} anulado.")
+    return redirect("certificados")
+
+
+@solo_admin
+@require_POST
+def eliminar(request, cert_id):
+    """Borra del todo un certificado (p. ej. uno de prueba). Primero hay que anularlo, para no borrar uno válido por error."""
+    cert = get_object_or_404(Certificado, pk=cert_id)
+    if not cert.anulado:
+        messages.error(request, "Para eliminar un certificado, primero anúlalo.")
+        return redirect("certificados")
+    numero = cert.numero
+    cert.delete()
+    messages.success(request, f"Certificado N° {numero} eliminado.")
     return redirect("certificados")
 
 

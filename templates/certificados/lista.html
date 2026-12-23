@@ -12,7 +12,7 @@
 <h2>Últimos certificados</h2>
 <div class="tabla-envoltura"><table class="notas"><thead><tr><th>N°</th><th>Estudiante</th><th>Tipo</th><th>Fecha</th><th></th></tr></thead><tbody>
 {% for c in emitidos %}<tr{% if c.anulado %} class="oculto"{% endif %}><td>{{ c.numero }}</td><td>{{ c.estudiante }}</td><td>{{ c.get_tipo_display }}{% if c.anulado %} · ANULADO{% endif %}</td><td>{{ c.fecha|date:"j/m/Y" }}</td>
-  <td class="acciones"><a href="{% url 'certificado' c.pk %}" target="_blank">Ver</a>{% if not c.anulado %}<form method="post" action="{% url 'certificado_anular' c.pk %}">{% csrf_token %}<button class="boton peligro" style="padding:.2rem .6rem;font-size:.8rem" onclick="return confirm('¿Anular el certificado {{ c.numero }}?')">Anular</button></form>{% endif %}</td></tr>
+  <td class="acciones"><a href="{% url 'certificado' c.pk %}" target="_blank">Ver</a>{% if not c.anulado %}<form method="post" action="{% url 'certificado_anular' c.pk %}">{% csrf_token %}<button class="boton peligro" style="padding:.2rem .6rem;font-size:.8rem" onclick="return confirm('¿Anular el certificado {{ c.numero }}?')">Anular</button></form>{% else %}<form method="post" action="{% url 'certificado_eliminar' c.pk %}">{% csrf_token %}<button class="boton peligro" style="padding:.2rem .6rem;font-size:.8rem" onclick="return confirm('¿Eliminar del todo el certificado {{ c.numero }}? No se puede deshacer.')">Eliminar</button></form>{% endif %}</td></tr>
 {% empty %}<tr><td colspan="5">Aún no se han generado certificados.</td></tr>{% endfor %}
 </tbody></table></div>
 {% include "partials/paginas.html" with q="" %}

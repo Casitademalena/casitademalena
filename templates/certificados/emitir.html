@@ -13,11 +13,12 @@
   <section class="bloque" id="bloque-hist"><div class="bloque-cab"><h3>Años y grados a certificar</h3><small>Solo para «Estudió en el colegio»</small></div>
     <div class="bloque-cuerpo">
     {% for m in matriculas %}
-      <div class="fila-asist"><label><input type="checkbox" name="matriculas" value="{{ m.pk }}" checked> <strong>{{ m.curso.anio }}</strong> · {{ m.curso.grado|default:m.curso.nombre }} ({{ m.get_estado_display }})</label>
-        <select name="hasta_{{ m.pk }}" style="width:auto"><option value="">{% if m.curso.anio.activo %}Periodos cerrados a la fecha{% else %}Año completo{% endif %}</option>{% for p in m.periodos_lista %}<option value="{{ p.pk }}">Hasta {{ p.nombre|lower }}</option>{% endfor %}</select></div>
+      <div class="fila-asist"><label><input type="checkbox" name="matriculas" value="{{ m.pk }}"{% if m.marcada %} checked{% endif %}> <strong>{{ m.curso.anio }}</strong> · {{ m.curso.grado|default:m.curso.nombre }} ({{ m.get_estado_display }})</label>
+        <select name="hasta_{{ m.pk }}" style="width:auto"><option value="">{% if m.curso.anio.activo %}Periodos cerrados a la fecha{% else %}Año completo{% endif %}</option>{% for p in m.periodos_lista %}<option value="{{ p.pk }}"{% if p.pk|stringformat:"d" == m.hasta %} selected{% endif %}>Hasta {{ p.nombre|lower }}</option>{% endfor %}</select></div>
     {% empty %}<p>No tiene matrículas registradas.</p>{% endfor %}
     </div></section>
   <div class="campo">{{ form.dirigido_a.label_tag }}{{ form.dirigido_a }}</div>
-  <button class="boton rojo" type="submit">Generar certificado</button>
+  <button class="boton rojo" type="submit">Ver vista previa</button>
+  <p class="ayuda">Primero lo revisas. La familia solo lo ve cuando pulses «Autorizar».</p>
 </form>
 {% endblock %}

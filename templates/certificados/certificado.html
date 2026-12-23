@@ -1,5 +1,15 @@
 {% extends "impresion_base.html" %}{% load portal %}
-{% block titulo %}Certificado N° {{ cert.numero }}{% endblock %}
+{% block titulo %}{% if vista_previa %}Vista previa del certificado{% else %}Certificado N° {{ cert.numero }}{% endif %}{% endblock %}
+{% block barra %}{% if vista_previa %}
+<form method="post" class="no-imprimir barra-previa">{% csrf_token %}
+  {% for nombre, valor in enviados %}<input type="hidden" name="{{ nombre }}" value="{{ valor }}">{% endfor %}
+  <input type="hidden" name="codigo" value="{{ cert.codigo }}"><input type="hidden" name="texto_visto" value="{{ cert.texto }}">
+  <p>{% if cambio %}<strong>Los datos del estudiante cambiaron.</strong> Revisa el certificado otra vez antes de autorizar.{% else %}<strong>Vista previa.</strong> La familia todavía no lo ve. Revísalo y autorízalo si está bien.{% endif %}</p>
+  <button class="boton rojo" type="submit" name="accion" value="autorizar">Autorizar</button>
+  <button class="boton sec" type="submit" name="accion" value="corregir">Corregir</button>
+  <a class="boton sec" href="{% url 'certificados' %}">Cancelar</a>
+</form>
+{% else %}{{ block.super }}{% endif %}{% endblock %}
 {% block contenido %}
 <article class="certificado">
   <header class="bol-cab">
@@ -8,7 +18,8 @@
       <span>{% if COLEGIO.nit %}NIT {{ COLEGIO.nit }}{% endif %}{% if COLEGIO.dane %} · DANE {{ COLEGIO.dane }}{% endif %}</span>
       {% if COLEGIO.resolucion %}<span>Aprobado por Resolución {{ COLEGIO.resolucion }}</span>{% endif %}</div>
   </header>
-  <p style="text-align:right">Certificado N° {{ cert.numero }}</p>
+  <p style="text-align:right">Certificado N° {% if vista_previa %}(se asigna al autorizar){% else %}{{ cert.numero }}{% endif %}</p>
+  {% if vista_previa %}<p class="anulado">VISTA PREVIA · SIN VALIDEZ</p>{% endif %}
   {% if cert.anulado %}<p class="anulado">ANULADO</p>{% endif %}
   <div class="cuerpo">
     <p><strong>{{ cert.dirigido_a }}</strong></p>
@@ -18,6 +29,6 @@
   </div>
   <div class="bol-firmas"><div>{% if cert.emitido_por.tiene_firma %}<img class="bol-firma" src="{% firma_src cert.emitido_por %}" alt="">{% endif %}<span class="linea"></span>
     {% if cert.emitido_por.tiene_firma %}{{ cert.emitido_por.get_full_name }}<br>{{ cert.emitido_por.cargo|default:"Rector(a)" }}{% else %}{{ COLEGIO.rector|default:"Rector(a)" }}<br>Rector(a){% endif %}</div></div>
-  <p class="bol-codigo">{% if COLEGIO.direccion %}{{ COLEGIO.direccion }} · {% endif %}{{ COLEGIO.telefono }}<br>Código de verificación: {{ cert.codigo }} · {{ verificar_url }}</p>
+  <p class="bol-codigo">{% if COLEGIO.direccion %}{{ COLEGIO.direccion }} · {% endif %}{{ COLEGIO.telefono }}<br>Código de verificación: {% if vista_previa %}se asigna al autorizar{% else %}{{ cert.codigo }} · {{ verificar_url }}{% endif %}</p>
 </article>
 {% endblock %}
