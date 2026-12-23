@@ -1,7 +1,24 @@
 from django.contrib import admin
-from django.contrib.auth.admin import UserAdmin
+from django.contrib.auth.admin import GroupAdmin, UserAdmin
+from django.contrib.auth.models import Group
 
 from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, PersonaAutorizada, Usuario
+
+admin.site.unregister(Group)
+
+
+@admin.register(Group)
+class GrupoAdmin(GroupAdmin):
+    """Los grupos (Secretaría, Docentes…) son solo del superusuario, aunque a alguien más le den el permiso a mano."""
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
+
+    def has_add_permission(self, request):
+        return request.user.is_superuser
+
+    has_view_permission = has_change_permission = has_delete_permission = (
+        lambda self, request, obj=None: request.user.is_superuser)
 
 
 class PersonaAutorizadaInline(admin.TabularInline):
