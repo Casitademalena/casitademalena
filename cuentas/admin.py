@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.contrib.auth.admin import UserAdmin
 
 from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, PersonaAutorizada, Usuario
+from .signals import sincronizar_grupo
 
 
 class PersonaAutorizadaInline(admin.TabularInline):
@@ -41,6 +42,11 @@ class UsuarioAdmin(UserAdmin):
             if obj is not None and obj.pk == request.user.pk:
                 campos += ["rol", "is_active"]  # nadie se cambia su propio rol ni se reactiva
         return campos
+
+    def save_related(self, request, form, formsets, change):
+        # El formulario guarda la lista de grupos al final: se vuelve a dejar el grupo que corresponde al rol.
+        super().save_related(request, form, formsets, change)
+        sincronizar_grupo(form.instance)
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)

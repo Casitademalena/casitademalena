@@ -1,7 +1,9 @@
 from django.contrib.auth.models import Group, Permission
 from django.core.management.base import BaseCommand
+from django.db.models import Q
 
 from cuentas.models import Usuario
+from cuentas.signals import sincronizar_grupo
 
 ACADEMICO = ["aniolectivo", "grado", "curso", "materia", "asignaciondocente", "periodo", "estudiante", "matricula", "vinculo",
             "tarea", "observacion", "asistencia", "prematricula",
@@ -40,10 +42,8 @@ class Command(BaseCommand):
             + list(perms("materia", ["view"]))
             + list(perms("periodo", ["view"]))
         )
-        # Aplica el grupo a usuarios ya existentes según su rol.
-        for u in Usuario.objects.filter(rol="ADMIN", is_superuser=False):
-            u.groups.add(sec)
-        for u in Usuario.objects.filter(rol="DOCENTE"):
-            u.groups.add(doc)
+        # Aplica el grupo a usuarios ya existentes según su rol, y quita el que haya quedado de un rol anterior.
+        for u in Usuario.objects.filter(Q(rol__in=["ADMIN", "DOCENTE"]) | Q(groups__in=[sec, doc])).distinct():
+            sincronizar_grupo(u)
         if opts.get("verbosity", 1):
             self.stdout.write(self.style.SUCCESS("Grupos «Secretaría» y «Docentes» listos."))

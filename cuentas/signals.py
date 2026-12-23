@@ -10,12 +10,19 @@ GRUPO_POR_ROL = {
 }
 
 
+def sincronizar_grupo(usuario):
+    """Deja al usuario en el grupo de su rol y lo saca de los de otros roles. No toca grupos creados a mano."""
+    nombre = GRUPO_POR_ROL.get(usuario.rol)
+    sobran = usuario.groups.filter(name__in=[g for g in GRUPO_POR_ROL.values() if g != nombre])
+    if sobran:
+        usuario.groups.remove(*sobran)
+    grupo = Group.objects.filter(name=nombre).first() if nombre else None
+    if grupo and not usuario.groups.filter(pk=grupo.pk).exists():
+        usuario.groups.add(grupo)
+
+
 @receiver(post_save, sender=Usuario)
-def asignar_grupo_segun_rol(sender, instance, **kwargs):
-    """Al crear/editar un usuario, lo agrega al grupo de permisos de su rol (si el grupo existe)."""
-    nombre = GRUPO_POR_ROL.get(instance.rol)
-    if not nombre:
-        return
-    grupo = Group.objects.filter(name=nombre).first()
-    if grupo and not instance.groups.filter(pk=grupo.pk).exists():
-        instance.groups.add(grupo)
+def asignar_grupo_segun_rol(sender, instance, raw=False, **kwargs):
+    """Al crear o editar un usuario, su grupo de permisos queda según su rol (si el grupo existe)."""
+    if not raw:
+        sincronizar_grupo(instance)
