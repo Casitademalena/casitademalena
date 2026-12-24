@@ -186,6 +186,9 @@ usan letra de 16 px para que el iPhone no haga zoom al escribir). El boletín im
   Para que alguien entre con cédula, escríbela en Admin → Usuarios → campo «Documento».
 - **Olvidé mi contraseña**: se pide el correo; llega un enlace para crear una nueva (y el correo le recuerda su cédula).
   Por eso cada acudiente necesita un correo registrado.
+- **Correo de bienvenida**: al crear un usuario en Admin → Usuarios le llega un correo con su usuario, su contraseña inicial
+  y el enlace de ingreso. Sale una sola vez, al crear; al editar no se envía nada. Si no tiene correo o el envío falla,
+  la cuenta queda creada y sale un aviso en pantalla (`cuentas/bienvenida.py`).
 - **Contraseña**: mínimo 6 caracteres; puede ser el mismo número de cédula. Se rechazan las muy comunes («123456») y las
   parecidas al nombre. Se ajusta en `config/settings.py` (`AUTH_PASSWORD_VALIDATORS`).
 - El bloqueo por intentos fallidos cuenta la cuenta, no lo que se escribe: alternar cédula y usuario no da más intentos.

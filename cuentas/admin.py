@@ -1,6 +1,8 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
+from django.db import transaction
 
+from .bienvenida import enviar_bienvenida
 from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, PersonaAutorizada, Usuario
 
 
@@ -41,6 +43,26 @@ class UsuarioAdmin(UserAdmin):
             if obj is not None and obj.pk == request.user.pk:
                 campos += ["rol", "is_active"]  # nadie se cambia su propio rol ni se reactiva
         return campos
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if change:
+            return  # la bienvenida es solo al crear la cuenta, nunca al editarla
+        clave = form.cleaned_data.get("password1")
+        if clave and obj.has_usable_password():
+            # Después de guardar de verdad: si algo falla al crear, no sale ningún correo.
+            transaction.on_commit(lambda: self._dar_bienvenida(request, obj, clave))
+
+    def _dar_bienvenida(self, request, usuario, clave):
+        if not usuario.email:
+            self.message_user(request, f"{usuario} no tiene correo registrado: no se le envió la bienvenida con su "
+                                       "usuario y contraseña.", messages.WARNING)
+        elif enviar_bienvenida(request, usuario, clave):
+            self.message_user(request, f"Se envió el correo de bienvenida a {usuario.email}.")
+        else:
+            self.message_user(request, f"La cuenta quedó creada, pero no se pudo enviar el correo de bienvenida a "
+                                       f"{usuario.email}. Entrégale sus datos de ingreso directamente.",
+                              messages.WARNING)
 
     def get_queryset(self, request):
         qs = super().get_queryset(request)
