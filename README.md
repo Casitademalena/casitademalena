@@ -189,6 +189,9 @@ usan letra de 16 px para que el iPhone no haga zoom al escribir). El boletín im
 - **Correo de bienvenida**: al crear un usuario en Admin → Usuarios le llega un correo con su usuario, su contraseña inicial
   y el enlace de ingreso. Sale una sola vez, al crear; al editar no se envía nada. Si no tiene correo o el envío falla,
   la cuenta queda creada y sale un aviso en pantalla (`cuentas/bienvenida.py`).
+  - Para las cuentas que **ya existían**: Admin → Usuarios → seleccionarlas → acción «Enviar correo de bienvenida». Muestra a
+    cuántas les llegará y pide confirmar. A cada cuenta se le envía una sola vez. Si la contraseña todavía es la cédula, va en
+    el correo; si la persona ya la cambió, el correo no trae contraseña y le explica cómo recuperarla.
 - **Contraseña**: mínimo 6 caracteres; puede ser el mismo número de cédula. Se rechazan las muy comunes («123456») y las
   parecidas al nombre. Se ajusta en `config/settings.py` (`AUTH_PASSWORD_VALIDATORS`).
 - El bloqueo por intentos fallidos cuenta la cuenta, no lo que se escribe: alternar cédula y usuario no da más intentos.

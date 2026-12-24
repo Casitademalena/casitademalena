@@ -1,0 +1,33 @@
+{% extends "admin/base_site.html" %}
+{% block breadcrumbs %}<div class="breadcrumbs"><a href="{% url 'admin:index' %}">Inicio</a> &rsaquo; <a href="{% url 'admin:cuentas_usuario_changelist' %}">Usuarios</a> &rsaquo; Correo de bienvenida</div>{% endblock %}
+{% block content %}
+{% with total=destinatarios|length %}
+{% if total %}
+<p>Se enviará el correo de bienvenida a <strong>{{ total }}</strong> usuario{{ total|pluralize }}. A cada uno le llega una sola vez.</p>
+<p>Si su contraseña todavía es la cédula, va en el correo. Si ya la cambió, el correo no trae contraseña y le explica cómo recuperarla.</p>
+{% else %}
+<p>Ninguno de los usuarios seleccionados tiene pendiente el correo de bienvenida.</p>
+{% endif %}
+{% if ya_enviados or sin_correo or inactivos %}
+<p>No se les enviará a:</p>
+<ul>
+  {% if ya_enviados %}<li>Ya lo recibieron: {{ ya_enviados }}</li>{% endif %}
+  {% if sin_correo %}<li>Sin correo registrado: {{ sin_correo }}</li>{% endif %}
+  {% if inactivos %}<li>Cuentas inactivas: {{ inactivos }}</li>{% endif %}
+</ul>
+{% endif %}
+<form method="post" action="{% url 'admin:cuentas_usuario_changelist' %}">{% csrf_token %}
+  {% if total %}
+  <input type="hidden" name="action" value="enviar_correo_bienvenida">
+  <input type="hidden" name="confirmar" value="1">
+  {% for u in destinatarios %}<input type="hidden" name="{{ campo_seleccion }}" value="{{ u.pk }}">{% endfor %}
+  <input type="submit" value="Enviar {{ total }} correo{{ total|pluralize }}">
+  {% endif %}
+  <a href="{% url 'admin:cuentas_usuario_changelist' %}" class="button" style="display:inline-block;padding:10px 15px">Volver sin enviar</a>
+</form>
+{% if total %}
+<h2>Destinatarios</h2>
+<ul>{% for u in destinatarios %}<li>{{ u }} · {{ u.email }}</li>{% endfor %}</ul>
+{% endif %}
+{% endwith %}
+{% endblock %}

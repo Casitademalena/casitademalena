@@ -1,8 +1,9 @@
 from django.contrib import admin, messages
 from django.contrib.auth.admin import UserAdmin
 from django.db import transaction
+from django.template.response import TemplateResponse
 
-from .bienvenida import enviar_bienvenida
+from .bienvenida import enviar_a_existentes, enviar_bienvenida, pendientes
 from .models import AutorizacionDatos, BloqueoRobot, IntentoIngreso, PersonaAutorizada, Usuario
 
 
@@ -21,8 +22,9 @@ class PersonaAutorizadaInline(admin.TabularInline):
 
 @admin.register(Usuario)
 class UsuarioAdmin(UserAdmin):
-    list_display = ("username", "get_full_name", "rol", "documento", "email", "is_active")
-    list_filter = ("rol", "is_active", "groups")
+    list_display = ("username", "get_full_name", "rol", "documento", "email", "is_active", "bienvenida_enviada")
+    list_filter = ("rol", "is_active", ("bienvenida_enviada", admin.EmptyFieldListFilter), "groups")
+    actions = ["enviar_correo_bienvenida"]
     search_fields = ("username", "first_name", "last_name", "documento", "email")
     fieldsets = UserAdmin.fieldsets + (
         ("Datos del colegio", {"fields": ("rol", "tipo_documento", "documento", "telefono")}),
@@ -52,6 +54,29 @@ class UsuarioAdmin(UserAdmin):
         if clave and obj.has_usable_password():
             # Después de guardar de verdad: si algo falla al crear, no sale ningún correo.
             transaction.on_commit(lambda: self._dar_bienvenida(request, obj, clave))
+
+    @admin.action(description="Enviar correo de bienvenida (una sola vez por usuario)", permissions=["change"])
+    def enviar_correo_bienvenida(self, request, queryset):
+        """Para las cuentas que ya existían: primero muestra a cuántas les llegará y pide confirmar."""
+        if request.POST.get("confirmar"):
+            enviados, faltan = enviar_a_existentes(request, queryset)
+            self.message_user(request, f"Correos de bienvenida enviados: {enviados}.")
+            if faltan:
+                self.message_user(request, f"Quedaron {faltan} por enviar. Vuelve a usar la acción para continuar: a "
+                                           "quienes ya les llegó no se les repite. Si no avanza, puede ser el cupo "
+                                           "diario de correos; inténtalo mañana.", messages.WARNING)
+            return None
+        activos = queryset.filter(is_active=True)
+        return TemplateResponse(request, "admin/cuentas/usuario/confirmar_bienvenida.html", {
+            **self.admin_site.each_context(request),
+            "title": "Enviar correo de bienvenida",
+            "opts": self.model._meta,
+            "destinatarios": pendientes(queryset).order_by("first_name", "last_name"),
+            "ya_enviados": activos.exclude(bienvenida_enviada=None).count(),
+            "sin_correo": activos.filter(bienvenida_enviada=None, email="").count(),
+            "inactivos": queryset.filter(is_active=False).count(),
+            "campo_seleccion": admin.helpers.ACTION_CHECKBOX_NAME,
+        })
 
     def _dar_bienvenida(self, request, usuario, clave):
         if not usuario.email:

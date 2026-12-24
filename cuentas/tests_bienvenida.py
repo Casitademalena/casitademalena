@@ -76,3 +76,50 @@ class BienvenidaTest(TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertTrue(Usuario.objects.filter(username="91009999").exists())
         self.assertIn("no se pudo enviar", self.avisos(r))
+
+
+@mock.patch("cuentas.bienvenida.PAUSA", 0)
+class BienvenidaExistentesTest(TestCase):
+    def setUp(self):
+        self.client.force_login(Usuario.objects.create_superuser("jefa", password="Clave-larga-123"))
+        self.con_cedula = self.cuenta("91000001", "91000001")
+        self.con_clave_propia = self.cuenta("91000002", "Sol-y-Luna-74")
+        self.sin_correo = self.cuenta("91000003", "91000003", email="")
+        self.inactivo = self.cuenta("91000004", "91000004", is_active=False)
+
+    def cuenta(self, cedula, clave, **extra):
+        return Usuario.objects.create_user(cedula, password=clave, documento=cedula, first_name=f"P{cedula}",
+                                           **{"email": f"{cedula}@correo.co", **extra})
+
+    def accion(self, **extra):
+        ids = Usuario.objects.exclude(username="jefa").values_list("pk", flat=True)
+        return self.client.post(reverse("admin:cuentas_usuario_changelist"), {
+            "action": "enviar_correo_bienvenida", "_selected_action": list(ids), **extra}, follow=True)
+
+    def test_primero_pide_confirmar(self):
+        r = self.accion()
+        self.assertContains(r, "91000001@correo.co")
+        self.assertNotContains(r, "91000004@correo.co")
+        self.assertEqual(mail.outbox, [])
+
+    def test_envia_una_sola_vez_y_la_cedula_solo_a_quien_no_la_cambio(self):
+        self.accion(confirmar="1")
+        cuerpos = {m.to[0]: m.body for m in mail.outbox}
+        self.assertEqual(set(cuerpos), {"91000001@correo.co", "91000002@correo.co"})
+        self.assertIn("Contraseña inicial (tu mismo número de documento): 91000001", cuerpos["91000001@correo.co"])
+        self.assertIn("la que tú ya creaste", cuerpos["91000002@correo.co"])
+        self.assertNotIn("Contraseña inicial", cuerpos["91000002@correo.co"])
+        self.accion(confirmar="1")
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_si_falla_queda_pendiente(self):
+        with mock.patch("cuentas.bienvenida.send_mail", side_effect=OSError("cupo")), \
+                self.assertLogs("django.cuentas", "ERROR"):
+            self.assertContains(self.accion(confirmar="1"), "Quedaron 2 por enviar")
+        self.accion(confirmar="1")
+        self.assertEqual(len(mail.outbox), 2)
+
+    def test_docente_no_puede_enviar(self):
+        self.client.force_login(Usuario.objects.create_user("profe", password="x", rol="DOCENTE"))
+        self.assertEqual(self.accion(confirmar="1").status_code, 403)
+        self.assertEqual(mail.outbox, [])
