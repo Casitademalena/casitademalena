@@ -107,10 +107,18 @@ class BienvenidaExistentesTest(TestCase):
         cuerpos = {m.to[0]: m.body for m in mail.outbox}
         self.assertEqual(set(cuerpos), {"91000001@correo.co", "91000002@correo.co"})
         self.assertIn("Contraseña inicial (tu mismo número de documento): 91000001", cuerpos["91000001@correo.co"])
-        self.assertIn("la que tú ya creaste", cuerpos["91000002@correo.co"])
+        self.assertIn("la que tienes actualmente", cuerpos["91000002@correo.co"])
         self.assertNotIn("Contraseña inicial", cuerpos["91000002@correo.co"])
         self.accion(confirmar="1")
         self.assertEqual(len(mail.outbox), 2)
+
+    def test_reconoce_la_cedula_como_usuario_o_con_puntos(self):
+        Usuario.objects.create_user("91000005", password="91000005", email="cinco@correo.co")  # sin «Documento»
+        self.cuenta("91000006", "91.000.006")
+        self.accion(confirmar="1")
+        cuerpos = {m.to[0]: m.body for m in mail.outbox}
+        self.assertIn("Contraseña inicial: 91000005", cuerpos["cinco@correo.co"])
+        self.assertIn("91.000.006", cuerpos["91000006@correo.co"])
 
     def test_si_falla_queda_pendiente(self):
         with mock.patch("cuentas.bienvenida.send_mail", side_effect=OSError("cupo")), \

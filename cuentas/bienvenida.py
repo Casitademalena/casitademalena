@@ -60,6 +60,21 @@ def pendientes(usuarios):
     return usuarios.filter(is_active=True, bienvenida_enviada=None).exclude(email="")
 
 
+def clave_inicial(usuario):
+    """La contraseña inicial si la cuenta todavía la usa (la cédula, esté en «Documento» o como nombre de usuario), o None.
+
+    La contraseña no se puede leer, pero sí comprobar si es la cédula, escrita con o sin puntos al crearla.
+    """
+    posibles = [usuario.documento, usuario.username, normalizar_documento(usuario.username)]
+    documento = usuario.documento or normalizar_documento(usuario.username)
+    if documento.isdigit():
+        posibles.append(f"{int(documento):,}".replace(",", "."))  # 91.009.999
+    for clave in dict.fromkeys(filter(None, posibles)):
+        if usuario.check_password(clave):
+            return clave
+    return None
+
+
 def enviar_a_existentes(request, usuarios):
     """Envía a las cuentas pendientes. Devuelve (enviados, faltan)."""
     inicio, enviados, fallos = time.monotonic(), 0, 0
@@ -67,9 +82,7 @@ def enviar_a_existentes(request, usuarios):
     for usuario in lista:
         if time.monotonic() - inicio > SEGUNDOS_POR_TANDA or fallos >= FALLOS_SEGUIDOS:
             break
-        # La contraseña no se puede leer, pero sí comprobar si todavía es la cédula.
-        clave = usuario.documento if usuario.documento and usuario.check_password(usuario.documento) else None
-        if enviar_bienvenida(request, usuario, clave):
+        if enviar_bienvenida(request, usuario, clave_inicial(usuario)):
             enviados, fallos = enviados + 1, 0
         else:
             fallos += 1
