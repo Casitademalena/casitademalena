@@ -35,6 +35,7 @@ class Usuario(AbstractUser):
         "cerrada porque su niño quedó inactivo", default=False, editable=False,
         help_text="Se vuelve a abrir sola si el niño se marca otra vez como activo.",
     )
+    bienvenida_enviada = models.DateTimeField("correo de bienvenida", null=True, blank=True, editable=False)
     firma = models.BinaryField(null=True, blank=True, editable=False)
     firma_actualizada = models.DateTimeField(null=True, blank=True, editable=False)
 

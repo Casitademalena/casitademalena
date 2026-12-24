@@ -1,0 +1,21 @@
+{% autoescape off %}Hola{% if usuario.first_name %} {{ usuario.first_name }}{% endif %}.
+
+Te damos la bienvenida a la plataforma de {{ colegio }}. Tu cuenta está lista.
+
+Para ingresar, abre este enlace:
+{{ enlace_ingreso }}
+
+{% if usuario.documento %}Usuario (tu número de documento): {{ usuario.documento }}{% else %}Usuario: {{ usuario.get_username }}{% endif %}
+{% if clave %}Contraseña inicial{% if clave_es_documento %} (tu mismo número de documento){% endif %}: {{ clave }}
+
+Por seguridad, cambia la contraseña lo antes posible. Abre este enlace y escribe este mismo correo:
+{{ enlace_cambio }}
+Te llegará otro mensaje para crear tu contraseña nueva.{% else %}Contraseña: la que tú ya creaste.
+
+Si no la recuerdas, abre este enlace y escribe este mismo correo para crear una nueva:
+{{ enlace_cambio }}{% endif %}
+
+Si no esperabas este correo, comunícate con el colegio.
+
+{{ colegio }}
+{% endautoescape %}
